@@ -1,4 +1,5 @@
 import { expect, test } from "@playwright/test";
+import { measureIndicatorContrast } from "./indicator-contrast";
 
 test("로그아웃 사용자는 /에서 랜딩을 본다", async ({ page }) => {
   await page.goto("/");
@@ -7,7 +8,7 @@ test("로그아웃 사용자는 /에서 랜딩을 본다", async ({ page }) => {
     page.getByRole("heading", { name: "점수 말고, 개념을 확인해요" }),
   ).toBeVisible();
   await expect(
-    page.getByRole("heading", { name: "샘플 리포트" }),
+    page.getByRole("heading", { name: "리포트 예시" }),
   ).toBeVisible();
   await expect(
     page.getByRole("progressbar", {
@@ -19,6 +20,151 @@ test("로그아웃 사용자는 /에서 랜딩을 본다", async ({ page }) => {
   await expect(
     page.getByRole("heading", { level: 1, name: "로그인" }),
   ).toBeVisible();
+});
+
+for (const colorScheme of ["light", "dark"] as const) {
+  test(`${colorScheme} 랜딩 1280·360·320px에서 본문과 히어로 버튼 글자가 넘치지 않는다`, async ({
+    page,
+  }, info) => {
+    const widths = info.project.name === "mobile" ? [360, 320] : [1280];
+    for (const width of widths) {
+      await page.setViewportSize({ width, height: 800 });
+      await page.emulateMedia({ colorScheme });
+      await page.goto("/");
+      await page.evaluate(() => document.fonts.ready);
+      const hero = page.getByRole("region", { name: "서비스 소개" });
+      await expect(hero.getByRole("link")).toHaveCount(2);
+      const sizes = await hero
+        .locator(".hero-button-label")
+        .evaluateAll((labels) =>
+          labels.map((label) => {
+            const button = label.closest("a");
+            const box = button?.getBoundingClientRect();
+            return {
+              scrollWidth: label.scrollWidth,
+              clientWidth: label.clientWidth,
+              bounds: label.getBoundingClientRect().toJSON(),
+              buttonWidth: box?.width ?? 0,
+              buttonTop: box?.top ?? 0,
+              buttonBottom: box?.bottom ?? 0,
+            };
+          }),
+        );
+      expect(sizes).toHaveLength(2);
+      for (const size of sizes) {
+        expect(size.clientWidth).toBeGreaterThan(0);
+        expect(size.scrollWidth).toBeLessThanOrEqual(size.clientWidth);
+        expect(size.clientWidth).toBeLessThan(size.buttonWidth);
+      }
+      if (width < 600) {
+        expect(sizes[1].buttonTop).toBeGreaterThanOrEqual(
+          sizes[0].buttonBottom,
+        );
+        expect(sizes[0].buttonWidth).toBe(sizes[1].buttonWidth);
+      }
+      expect(
+        await page.evaluate(
+          () =>
+            document.documentElement.scrollWidth -
+            document.documentElement.clientWidth,
+        ),
+      ).toBeLessThanOrEqual(0);
+      await expect(page.locator(".problem-equation .katex")).toHaveCSS(
+        "color",
+        "rgb(17, 17, 17)",
+      );
+      const stageLabel = page
+        .getByRole("list", { name: "개념별 문항과 이해 단계" })
+        .getByText("아직 이해 못 함", { exact: true });
+      expect(
+        await stageLabel.evaluate(
+          (label) => label.scrollWidth - label.clientWidth,
+        ),
+      ).toBeLessThanOrEqual(0);
+      const flowRows = await page
+        .getByRole("list", { name: "진단 흐름" })
+        .getByRole("listitem")
+        .evaluateAll(
+          (steps) =>
+            new Set(steps.map((step) => step.getBoundingClientRect().top)).size,
+        );
+      expect(flowRows).toBe(1);
+
+      const dots = await page
+        .locator(".comparison-card .concept-dot")
+        .evaluateAll(measureIndicatorContrast);
+      expect(dots).toHaveLength(14);
+      expect(new Set(dots.map(({ fill }) => fill.join(","))).size).toBe(4);
+      for (const dot of dots)
+        expect(dot.backgroundContrast).toBeGreaterThanOrEqual(3);
+
+      const bars = await page
+        .locator(".landing .stage-progress .astryx-progress-bar-fill")
+        .evaluateAll(measureIndicatorContrast);
+      expect(bars).toHaveLength(9);
+      for (const bar of bars) {
+        expect(bar.backgroundContrast).toBeGreaterThanOrEqual(3);
+        expect(bar.trackContrast).toBeGreaterThanOrEqual(3);
+      }
+
+      const connectors = await page
+        .locator(".score-missed, .comparison-concepts > li:last-child")
+        .evaluateAll((nodes) =>
+          nodes.map((node) => getComputedStyle(node, "::before").content),
+        );
+      expect(connectors).toHaveLength(4);
+      expect(connectors).toEqual(Array(4).fill(width < 600 ? "none" : '""'));
+      if (width < 600) {
+        const separators = await page
+          .locator(".landing-footer li + li")
+          .evaluateAll((items) =>
+            items.map((item) => getComputedStyle(item, "::before").content),
+          );
+        expect(separators).toEqual(["none", "none"]);
+      }
+    }
+  });
+}
+
+test("로그아웃 상태에서 푸터의 개인정보 안내를 열 수 있다", async ({
+  page,
+}) => {
+  await page.goto("/");
+  const link = page
+    .getByRole("contentinfo")
+    .getByRole("link", { name: "개인정보 처리 안내" });
+  await link.click();
+  await expect(page).toHaveURL(/\/privacy$/);
+  await expect(
+    page.getByRole("heading", { level: 1, name: "개인정보 처리 안내" }),
+  ).toBeVisible();
+  await expect(page.getByText("동의를 거부할 수 있어요")).toBeVisible();
+  await expect(page.getByRole("checkbox")).toHaveCount(0);
+  await expect(
+    page.getByRole("banner").getByRole("link", { name: "수학 개념 체커" }),
+  ).toHaveAttribute("href", "/");
+});
+
+test("랜딩의 OG 설명과 이미지가 공개되어 있다", async ({ page, request }) => {
+  await page.goto("/");
+  await expect(page.locator('meta[property="og:title"]')).toHaveAttribute(
+    "content",
+    "점수 말고, 개념을 확인해요",
+  );
+  await expect(page.locator('meta[property="og:description"]')).toHaveAttribute(
+    "content",
+    /단원을 고르고 문제를 풀면/,
+  );
+  const source = await page
+    .locator('meta[property="og:image"]')
+    .getAttribute("content");
+  expect(source).toBeTruthy();
+  const url = new URL(source!);
+  const image = await request.get(url.pathname + url.search, {
+    maxRedirects: 0,
+  });
+  expect(image.status()).toBe(200);
+  expect(image.headers()["content-type"]).toContain("image/png");
 });
 
 for (const route of ["/", "/login", "/signup"]) {

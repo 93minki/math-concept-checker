@@ -9,6 +9,7 @@ test.each([
   ["resting", "gaenyeom-resting.webp"],
   ["waving", "gaenyeom-cheer.webp"],
   ["waiting", "gaenyeom-waiting.webp"],
+  ["pointing", "gaenyeom-pointing.webp"],
 ] as const)("개념이 %s는 자기 그림을 장식으로 보인다", (mood, file) => {
   const { container } = render(<Mascot mood={mood as MascotMood} />);
   const wrapper = container.querySelector(`.mascot-${mood}`);

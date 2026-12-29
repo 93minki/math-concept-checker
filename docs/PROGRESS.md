@@ -50,7 +50,8 @@
 - 2026-11-09: 문서 체계를 정했다. 확정 설계는 `docs/DESIGN.md`, 진행 중 계획은 `docs/PLAN.md`, 끝난 계획은 `docs/plans/`, 테스트 실패는 `docs/TEST_LOG.md`에 둔다. `AGENTS.md`에 근거 제시(3.3), 테스트 실패 기록(3.5), 계획 운용(3.6), 완료 기준(3.7) 규칙을 추가했다.
 
 ## 진행 중
-- 없음
+- 계획 #53 검수 1차에서 개념 점과 단계 막대의 대비를 높이고 600px 미만 연결선과 푸터 구분점을 정리했다. 라이트·다크에서 점과 배경, 막대 채움과 트랙·배경의 대비를 모두 3:1 이상으로 확인했다. 비교 캡처와 리포트 색 변경 전후는 `experiments/landing-mockups/review/`에 있다.
+- 계획 #53 랜딩 크리틱 반영, F-01·F-08·F-10 및 공통. 단계 3~7 구현과 로컬 검사를 마쳤다. B 목업, 예시 문제·리포트, 공개 개인정보 안내, 테마 순환, 3칸 단계 막대, OG 이미지가 반영됐다. 프런트 단위 217건·E2E 64건, 백엔드 217건 통과. 1280·360·320px 라이트·다크 비교 화면은 `experiments/landing-mockups/review/`에 있다. 단계 8의 개발 Supabase 로그인 검사와 전체 크리틱이 남아 있다.
 
 ## 다음 할 일
 - 계획 "프로젝트 마무리" 머지 뒤 서버 맥북에서 다시 배포 (사용자): `git pull` → `docker compose --env-file frontend/.env.local -f compose.yaml -f compose.tunnel.yaml up -d --build`.

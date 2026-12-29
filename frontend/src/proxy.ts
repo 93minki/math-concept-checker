@@ -4,7 +4,9 @@ import { updateSession } from "@/lib/supabase/proxy";
 export function decideRoute(pathname: string, isLoggedIn: boolean) {
   if (pathname === "/landing") return { redirect: "/" };
   if (!isLoggedIn && pathname === "/") return { rewrite: "/landing" };
-  const isPublic = ["/login", "/signup", "/auth/callback"].includes(pathname);
+  const isPublic = ["/login", "/signup", "/auth/callback", "/privacy"].includes(
+    pathname,
+  );
   if (!isLoggedIn && !isPublic) return { redirect: "/login" };
   if (isLoggedIn && (pathname === "/login" || pathname === "/signup"))
     return { redirect: "/" };

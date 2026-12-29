@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import Script from "next/script";
 import { cookies } from "next/headers";
 import AppTheme from "@/components/app-theme";
+import { siteName } from "@/lib/site";
 import "@astryxdesign/core/reset.css";
 import "@astryxdesign/core/astryx.css";
 import "katex/dist/katex.min.css";
@@ -9,7 +10,8 @@ import "../../public/fonts/pretendard/pretendardvariable-dynamic-subset.css";
 import "./globals.css";
 
 export const metadata: Metadata = {
-  title: "수학 개념 체커",
+  metadataBase: new URL("https://math-concept.93minki.dev"),
+  title: siteName,
   description: "수학 개념을 이해했는지 확인하는 서비스",
 };
 

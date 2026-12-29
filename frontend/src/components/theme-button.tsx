@@ -15,6 +15,9 @@ export function cookieTheme(): ThemeChoice | null {
 export function writeThemeCookie(value: ThemeChoice) {
   document.cookie = `theme=${value}; path=/; max-age=31536000; SameSite=Lax`;
 }
+function clearThemeCookie() {
+  document.cookie = "theme=; path=/; max-age=0; SameSite=Lax";
+}
 export function storedTheme(): ThemeChoice | null {
   const cookie = cookieTheme();
   if (cookie) return cookie;
@@ -30,13 +33,8 @@ export function migrateThemeCookie() {
   const stored = storedTheme();
   if (stored) writeThemeCookie(stored);
 }
-function currentTheme(): "light" | "dark" {
-  const chosen = storedTheme() ?? document.documentElement.dataset.theme;
-  if (chosen === "light" || chosen === "dark") return chosen;
-  return typeof window.matchMedia === "function" &&
-    window.matchMedia("(prefers-color-scheme: dark)").matches
-    ? "dark"
-    : "light";
+function currentTheme(): ThemeChoice | "system" {
+  return storedTheme() ?? "system";
 }
 export function subscribeTheme(notify: () => void) {
   const media =
@@ -49,7 +47,7 @@ export function subscribeTheme(notify: () => void) {
       writeThemeCookie(event.newValue);
       document.documentElement.dataset.theme = event.newValue;
     } else {
-      document.cookie = "theme=; path=/; max-age=0; SameSite=Lax";
+      clearThemeCookie();
       delete document.documentElement.dataset.theme;
     }
     notify();
@@ -69,18 +67,27 @@ export default function ThemeButton() {
     currentTheme,
     () => "unknown",
   );
-  const label =
-    theme === "unknown"
-      ? "테마 바꾸기"
-      : theme === "dark"
-        ? "라이트 모드로 바꾸기"
-        : "다크 모드로 바꾸기";
+  const next =
+    theme === "light" ? "dark" : theme === "dark" ? "system" : "light";
+  const labels = {
+    light: "라이트 모드로 바꾸기",
+    dark: "다크 모드로 바꾸기",
+    system: "시스템 설정 따르기",
+  };
+  // Astryx uses aria-disabled, but before hydration the native button also
+  // needs to reject activation without a JavaScript handler.
+  const nativeButtonState = { disabled: theme === "unknown" };
   function toggle() {
-    const next = currentTheme() === "dark" ? "light" : "dark";
-    document.documentElement.dataset.theme = next;
-    writeThemeCookie(next);
+    if (next === "system") {
+      clearThemeCookie();
+      delete document.documentElement.dataset.theme;
+    } else {
+      writeThemeCookie(next);
+      document.documentElement.dataset.theme = next;
+    }
     try {
-      localStorage.setItem("theme", next);
+      if (next === "system") localStorage.removeItem("theme");
+      else localStorage.setItem("theme", next);
     } catch {
       /* Keep the current screen choice. */
     }
@@ -88,9 +95,11 @@ export default function ThemeButton() {
   }
   return (
     <IconButton
-      label={label}
+      {...nativeButtonState}
+      label={theme === "unknown" ? "테마 바꾸기" : labels[next]}
       variant="ghost"
       size="lg"
+      isDisabled={theme === "unknown"}
       onClick={toggle}
       icon={
         <svg
@@ -104,13 +113,20 @@ export default function ThemeButton() {
           strokeLinecap="round"
           strokeLinejoin="round"
         >
-          {theme === "dark" ? (
+          {next === "light" && (
             <>
               <circle cx="12" cy="12" r="4" />
               <path d="M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1.4 1.4m11.2 11.2L19 19M19 5l-1.4 1.4M6.4 17.6 5 19" />
             </>
-          ) : (
+          )}
+          {next === "dark" && (
             <path d="M20 14a8 8 0 0 1-10-10 8 8 0 1 0 10 10Z" />
+          )}
+          {next === "system" && (
+            <>
+              <rect x="3" y="4" width="18" height="13" rx="2" />
+              <path d="M12 17v3m-4 0h8" />
+            </>
           )}
         </svg>
       }

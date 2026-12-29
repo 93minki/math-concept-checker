@@ -5,12 +5,14 @@ import Image from "next/image";
  * The text beside it carries the meaning, so the picture is hidden from
  * screen readers. The picture does not move.
  */
-export type MascotMood = "thinking" | "resting" | "waving" | "waiting";
+export type MascotMood =
+  "thinking" | "resting" | "waving" | "waiting" | "pointing";
 const pictures: Record<MascotMood, string> = {
   thinking: "/images/mascot/gaenyeom-thinking.webp",
   resting: "/images/mascot/gaenyeom-resting.webp",
   waving: "/images/mascot/gaenyeom-cheer.webp",
   waiting: "/images/mascot/gaenyeom-waiting.webp",
+  pointing: "/images/mascot/gaenyeom-pointing.webp",
 };
 
 export default function Mascot({

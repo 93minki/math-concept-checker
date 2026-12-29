@@ -15,6 +15,8 @@ describe("decideRoute", () => {
     ["/signup/complete", false, { redirect: "/login" }],
     ["/login", false, null],
     ["/signup", false, null],
+    ["/privacy", false, null],
+    ["/privacy", true, null],
     ["/auth/callback", false, null],
     ["/", true, null],
     ["/signup/complete", true, null],

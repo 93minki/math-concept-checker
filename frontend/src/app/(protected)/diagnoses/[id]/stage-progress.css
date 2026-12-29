@@ -1,0 +1,35 @@
+.stage-progress .astryx-progress-bar-track {
+  background-color: light-dark(
+    color-mix(in srgb, var(--color-data-gray-1) 75%, var(--color-data-gray-2)),
+    color-mix(in srgb, var(--color-data-gray-5) 65%, var(--color-data-gray-4))
+  );
+  mask-image: linear-gradient(
+    to right,
+    var(--color-text-primary) 0 32%,
+    transparent 32% 34%,
+    var(--color-text-primary) 34% 66%,
+    transparent 66% 68%,
+    var(--color-text-primary) 68% 100%
+  );
+}
+
+.stage-progress .astryx-progress-bar-fill[data-variant="success"] {
+  background-color: light-dark(
+    var(--color-data-categorical-green),
+    var(--color-data-shamrock-3)
+  );
+}
+
+.stage-progress .astryx-progress-bar-fill[data-variant="warning"] {
+  background-color: light-dark(
+    var(--color-data-orange-4),
+    var(--color-data-orange-3)
+  );
+}
+
+.stage-progress .astryx-progress-bar-fill[data-variant="error"] {
+  background-color: light-dark(
+    var(--color-data-red-4),
+    var(--color-data-red-3)
+  );
+}

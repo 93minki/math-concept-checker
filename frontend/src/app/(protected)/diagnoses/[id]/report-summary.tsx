@@ -10,6 +10,7 @@ import { Text } from "@astryxdesign/core/Text";
 import { VStack } from "@astryxdesign/core/VStack";
 import { MathText } from "@/components/math-text";
 import type { Report } from "@/lib/diagnosis-api";
+import type { ReactNode } from "react";
 
 type StagePresentation = {
   label: string;
@@ -45,7 +46,7 @@ export function StageIndicator({
 }) {
   const presentation = stagePresentation(stage, notMeasured);
   return (
-    <VStack gap={2}>
+    <VStack gap={2} className="stage-indicator">
       {/* Stage only, no numbers for students (docs/SCORING.md 5절). */}
       <HStack gap={2} vAlign="center" wrap="wrap">
         <Badge label={presentation.label} variant={presentation.variant} />
@@ -62,13 +63,62 @@ export function StageIndicator({
 
 export default function ReportSummary({
   report,
-  nested = false,
   preview = false,
+  previewIllustration,
 }: {
   report: Report;
-  nested?: boolean;
   preview?: boolean;
+  previewIllustration?: ReactNode;
 }) {
+  if (preview) {
+    const misconceptions = report.concepts.flatMap(
+      (concept) => concept.misconceptions,
+    );
+    return (
+      <VStack className="sample-summary">
+        <VStack gap={2} className="sample-stage">
+          <Heading level={4}>단원 이해도</Heading>
+          <StageIndicator name="단원" stage={report.unit_stage} />
+          {previewIllustration}
+        </VStack>
+        <VStack gap={3} className="sample-details">
+          <ul className="sample-concepts" aria-label="개념별 이해">
+            {report.concepts.map((concept) => (
+              <li key={concept.name}>
+                <Heading level={4}>{concept.name}</Heading>
+                <StageIndicator
+                  name={concept.name}
+                  stage={concept.stage}
+                  notMeasured={concept.not_measured}
+                />
+              </li>
+            ))}
+          </ul>
+          <dl className="sample-guidance">
+            {misconceptions.length > 0 && (
+              <>
+                <dt>추정 오개념</dt>
+                {misconceptions.map((text) => (
+                  <dd key={text}>
+                    <MathText text={text} />
+                  </dd>
+                ))}
+              </>
+            )}
+            {report.text.next_steps && (
+              <>
+                <dt>다음 학습 방향</dt>
+                <dd>
+                  <MathText text={report.text.next_steps} />
+                </dd>
+              </>
+            )}
+          </dl>
+        </VStack>
+      </VStack>
+    );
+  }
+
   const descriptions: Record<string, string> = {
     "깊이 이해": "이 단원의 개념을 대부분 깊이 이해하고 있어요.",
     "기본 이해":
@@ -79,7 +129,7 @@ export default function ReportSummary({
   return (
     <VStack gap={6}>
       <VStack gap={3}>
-        <Heading level={nested ? 4 : 3}>단원 이해</Heading>
+        <Heading level={3}>단원 이해</Heading>
         <StageIndicator name="단원" stage={report.unit_stage} />
         <Text type="supporting">
           {descriptions[report.unit_stage ?? ""] ??
@@ -88,12 +138,12 @@ export default function ReportSummary({
       </VStack>
 
       <VStack gap={4}>
-        <Heading level={nested ? 4 : 3}>개념별 이해</Heading>
+        <Heading level={3}>개념별 이해</Heading>
         <Grid columns={{ minWidth: 240, max: 2 }} gap={3}>
           {report.concepts.map((concept, index) => (
             <Card key={`${concept.name}-${index}`}>
               <VStack gap={3}>
-                <Heading level={nested ? 5 : 4}>{concept.name}</Heading>
+                <Heading level={4}>{concept.name}</Heading>
                 <StageIndicator
                   name={concept.name}
                   stage={concept.stage}
@@ -105,13 +155,11 @@ export default function ReportSummary({
                 {concept.deep_not_measured && (
                   <Text type="supporting">심화 문제는 아직 준비 중이에요</Text>
                 )}
-                {!preview && concept.misconceptions.length > 0 && (
+                {concept.misconceptions.length > 0 && (
                   <List
                     density="compact"
                     header={
-                      <Heading level={nested ? 6 : 5}>
-                        이렇게 생각했을 수 있어요
-                      </Heading>
+                      <Heading level={5}>이렇게 생각했을 수 있어요</Heading>
                     }
                   >
                     {concept.misconceptions.map((text, itemIndex) => (
@@ -132,37 +180,24 @@ export default function ReportSummary({
       {report.text.next_steps && (
         <Section variant="muted">
           <VStack gap={2}>
-            <Heading level={nested ? 4 : 3}>다음 학습 방향</Heading>
-            {preview ? (
-              <ul className="preview-next-list">
-                <li>
-                  방정식과 항등식의 차이를 구별하는 부분을 다시 학습해 보세요.
-                </li>
-                <li>등식의 성질을 다양한 문제에 먼저 적용해 보세요.</li>
-                <li>
-                  이해하지 못한 개념을 중심으로 짧게 복습한 뒤, 다시 진단해
-                  보세요.
-                </li>
-              </ul>
-            ) : (
-              <Text as="p">
-                <MathText text={report.text.next_steps} />
-              </Text>
-            )}
+            <Heading level={3}>다음 학습 방향</Heading>
+            <Text as="p">
+              <MathText text={report.text.next_steps} />
+            </Text>
           </VStack>
         </Section>
       )}
-      {!preview && report.text.not_understood && (
+      {report.text.not_understood && (
         <VStack gap={2}>
-          <Heading level={nested ? 4 : 3}>이해하지 못한 부분</Heading>
+          <Heading level={3}>이해하지 못한 부분</Heading>
           <Text as="p">
             <MathText text={report.text.not_understood} />
           </Text>
         </VStack>
       )}
-      {!preview && report.text.misconception_explanations && (
+      {report.text.misconception_explanations && (
         <VStack gap={2}>
-          <Heading level={nested ? 4 : 3}>헷갈렸을 수 있는 부분</Heading>
+          <Heading level={3}>헷갈렸을 수 있는 부분</Heading>
           <Text as="p">
             <MathText text={report.text.misconception_explanations} />
           </Text>
