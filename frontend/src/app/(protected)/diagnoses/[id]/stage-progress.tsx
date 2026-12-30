@@ -1,6 +1,7 @@
 "use client";
 
 import { ProgressBar } from "@astryxdesign/core/ProgressBar";
+import "./stage-progress.css";
 
 export default function StageProgress({
   name,
@@ -15,6 +16,7 @@ export default function StageProgress({
 }) {
   return (
     <ProgressBar
+      className="stage-progress"
       label={`${name} 이해 단계: ${label}`}
       value={value}
       max={3}

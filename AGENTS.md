@@ -32,6 +32,7 @@
 | `docs/TEST_LOG.md` | 테스트 실패 기록과 원인 | — |
 | `docs/SCORING.md` | 채점 기준과 이해도 계산식 (문제 점수, 2단계 진행 조건, 개념·단원 이해도, 학생 표시 단계, 추정 오개념) | — |
 | `docs/concepts/<성취기준 코드>.md` | 성취기준별 개념 데이터 (개념, 평가 항목과 근거, 대표 오개념과 출처, 용어). 사용자 승인을 받은 내용만 둔다 | — |
+| `PRODUCT.md` | Impeccable 디자인 도구가 읽는 제품 요약: 사용자, 목적, 위치, 브랜드 약속(마스코트), 원칙. `/impeccable init`으로 만든다 | 기능 상세(→ `docs/features.md`), 설계(→ `docs/DESIGN.md`) |
 | `frontend/AGENTS.md` | Next.js가 자동으로 만드는 안내: 이 버전의 Next.js는 학습 데이터와 다를 수 있으니 코드 작성 전 `frontend/node_modules/next/dist/docs/`의 해당 가이드를 읽으라는 내용. `next dev`가 다시 만든다 | 프로젝트 규칙 (이 문서가 우선) |
 | `docs/[별책8] 수학과 교육과정.pdf` | 2022 개정 수학과 교육과정 원문 (교육부 고시 제2022-33호). 중학교 성취기준 `[9수xx-xx]`, 영역별 "용어와 기호" | — |
 

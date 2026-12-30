@@ -4,6 +4,7 @@ import { TopNav, TopNavHeading, TopNavItem } from "@astryxdesign/core/TopNav";
 import { HStack } from "@astryxdesign/core/HStack";
 import BrandMark from "@/components/brand-mark";
 import ThemeButton from "@/components/theme-button";
+import { siteName } from "@/lib/site";
 import { usePathname } from "next/navigation";
 
 export default function AuthHeader() {
@@ -15,7 +16,7 @@ export default function AuthHeader() {
         heading={
           <TopNavHeading
             logo={<BrandMark />}
-            heading="수학 개념 체커"
+            heading={siteName}
             headingHref="/"
           />
         }

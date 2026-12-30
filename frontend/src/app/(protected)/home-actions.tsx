@@ -11,6 +11,7 @@ import ThemeButton from "@/components/theme-button";
 import { useState } from "react";
 import { FlagIcon } from "@/components/report-button";
 import { createClient } from "@/lib/supabase/client";
+import { siteName } from "@/lib/site";
 import { useAdminRole } from "./admin-role";
 
 export default function HomeActions() {
@@ -37,7 +38,7 @@ export default function HomeActions() {
       <aside className="study-sidebar">
         <Link href={home} className="sidebar-brand">
           <BrandMark />
-          <strong>수학 개념 체커</strong>
+          <strong>{siteName}</strong>
         </Link>
         <nav aria-label="주 메뉴" className="sidebar-nav">
           {admin ? (
@@ -99,7 +100,7 @@ export default function HomeActions() {
           heading={
             <TopNavHeading
               logo={<BrandMark />}
-              heading="수학 개념 체커"
+              heading={siteName}
               headingHref={home}
             />
           }

@@ -9,6 +9,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import ReportSummary from "../src/app/(protected)/diagnoses/[id]/report-summary";
 import SolveHeader from "../src/app/(protected)/diagnoses/[id]/solve-header";
 import type { Report } from "../src/lib/diagnosis-api";
+import { measureIndicatorContrast } from "./indicator-contrast";
 
 const report: Report = {
   unit_stage: "기본 이해",
@@ -44,6 +45,7 @@ const styles = [
   "node_modules/@astryxdesign/core/dist/astryx.css",
   "src/themes/concept/concept.css",
   "src/app/globals.css",
+  "src/app/(protected)/diagnoses/[id]/stage-progress.css",
 ]
   .map((path) => readFileSync(resolve(path), "utf8"))
   .join("\n");
@@ -98,6 +100,17 @@ for (const theme of ["light", "dark"] as const) {
         name: "단원 이해 단계: 기본 이해",
       }),
     ).toBeVisible();
+    await expect(
+      page.locator(".stage-progress .astryx-progress-bar-track").first(),
+    ).toHaveCSS("mask-image", /linear-gradient/);
+    const stageColors = await page
+      .locator(".stage-progress .astryx-progress-bar-fill")
+      .evaluateAll(measureIndicatorContrast);
+    expect(stageColors).toHaveLength(3);
+    for (const stage of stageColors) {
+      expect(stage.backgroundContrast).toBeGreaterThanOrEqual(3);
+      expect(stage.trackContrast).toBeGreaterThanOrEqual(3);
+    }
 
     const buttons = page.getByRole("button");
     for (let index = 0; index < (await buttons.count()); index++) {
