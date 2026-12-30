@@ -35,6 +35,25 @@ function stagePresentation(
   return { label: "아직 이해 못 함", value: 1, variant: "error" };
 }
 
+/** Section names shared by the report and the landing preview. */
+export const reportLabels = {
+  unit: "단원 이해",
+  concepts: "개념별 이해",
+  misconceptions: "이렇게 생각했을 수 있어요",
+  nextSteps: "다음 학습 방향",
+} as const;
+
+export function StageBadge({
+  stage,
+  notMeasured,
+}: {
+  stage: string | null;
+  notMeasured?: boolean;
+}) {
+  const presentation = stagePresentation(stage, notMeasured);
+  return <Badge label={presentation.label} variant={presentation.variant} />;
+}
+
 export function StageIndicator({
   name,
   stage,
@@ -49,7 +68,7 @@ export function StageIndicator({
     <VStack gap={2} className="stage-indicator">
       {/* Stage only, no numbers for students (docs/SCORING.md 5절). */}
       <HStack gap={2} vAlign="center" wrap="wrap">
-        <Badge label={presentation.label} variant={presentation.variant} />
+        <StageBadge stage={stage} notMeasured={notMeasured} />
       </HStack>
       <StageProgress
         name={name}
@@ -77,12 +96,12 @@ export default function ReportSummary({
     return (
       <VStack className="sample-summary">
         <VStack gap={2} className="sample-stage">
-          <Heading level={4}>단원 이해도</Heading>
+          <Heading level={4}>{reportLabels.unit}</Heading>
           <StageIndicator name="단원" stage={report.unit_stage} />
           {previewIllustration}
         </VStack>
         <VStack gap={3} className="sample-details">
-          <ul className="sample-concepts" aria-label="개념별 이해">
+          <ul className="sample-concepts" aria-label={reportLabels.concepts}>
             {report.concepts.map((concept) => (
               <li key={concept.name}>
                 <Heading level={4}>{concept.name}</Heading>
@@ -97,7 +116,7 @@ export default function ReportSummary({
           <dl className="sample-guidance">
             {misconceptions.length > 0 && (
               <>
-                <dt>추정 오개념</dt>
+                <dt>{reportLabels.misconceptions}</dt>
                 {misconceptions.map((text) => (
                   <dd key={text}>
                     <MathText text={text} />
@@ -107,7 +126,7 @@ export default function ReportSummary({
             )}
             {report.text.next_steps && (
               <>
-                <dt>다음 학습 방향</dt>
+                <dt>{reportLabels.nextSteps}</dt>
                 <dd>
                   <MathText text={report.text.next_steps} />
                 </dd>
@@ -129,7 +148,7 @@ export default function ReportSummary({
   return (
     <VStack gap={6}>
       <VStack gap={3}>
-        <Heading level={3}>단원 이해</Heading>
+        <Heading level={3}>{reportLabels.unit}</Heading>
         <StageIndicator name="단원" stage={report.unit_stage} />
         <Text type="supporting">
           {descriptions[report.unit_stage ?? ""] ??
@@ -138,7 +157,7 @@ export default function ReportSummary({
       </VStack>
 
       <VStack gap={4}>
-        <Heading level={3}>개념별 이해</Heading>
+        <Heading level={3}>{reportLabels.concepts}</Heading>
         <Grid columns={{ minWidth: 240, max: 2 }} gap={3}>
           {report.concepts.map((concept, index) => (
             <Card key={`${concept.name}-${index}`}>
@@ -159,7 +178,7 @@ export default function ReportSummary({
                   <List
                     density="compact"
                     header={
-                      <Heading level={5}>이렇게 생각했을 수 있어요</Heading>
+                      <Heading level={5}>{reportLabels.misconceptions}</Heading>
                     }
                   >
                     {concept.misconceptions.map((text, itemIndex) => (
@@ -180,7 +199,7 @@ export default function ReportSummary({
       {report.text.next_steps && (
         <Section variant="muted">
           <VStack gap={2}>
-            <Heading level={3}>다음 학습 방향</Heading>
+            <Heading level={3}>{reportLabels.nextSteps}</Heading>
             <Text as="p">
               <MathText text={report.text.next_steps} />
             </Text>

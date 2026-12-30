@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import Link from "next/link";
 import { Card } from "@astryxdesign/core/Card";
 import { VStack } from "@astryxdesign/core/VStack";
 import LandingLayout from "../landing/layout";
@@ -16,6 +17,9 @@ export default function PrivacyPage() {
             <PrivacyConsentContent />
           </VStack>
         </Card>
+        <Link className="landing-back" href="/">
+          처음 화면으로
+        </Link>
       </main>
     </LandingLayout>
   );

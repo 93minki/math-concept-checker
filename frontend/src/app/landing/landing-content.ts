@@ -28,6 +28,8 @@ export const exampleProblem = {
     "$x$에 $0$을 넣을 때만 등식이 성립하므로 방정식이다.",
   ],
   selected: 1,
+  answer: 2,
+  explanation: "정답은 ②예요. $x$에 어떤 수를 넣어도 성립하니까 항등식이에요.",
   thought: "이렇게 생각했을 수 있어요: 문자가 들어 있으면 모두 방정식이라고요.",
 } as const;
 
@@ -35,28 +37,29 @@ export const concepts = [
   {
     name: "등식의 뜻",
     stage: "깊이 이해",
-    color: "green",
     questions: [1, 2],
   },
   {
     name: "방정식과 해의 뜻",
     stage: "기본 이해",
-    color: "orange",
     questions: [3, 4, 5],
   },
   {
     name: "등식의 성질",
     stage: "기본 이해",
-    color: "purple",
     questions: [6, 7],
   },
   {
     name: distinction,
     stage: "아직 이해 못 함",
-    color: "red",
     questions: [8, 9, 10],
   },
 ] as const;
+
+export const comparisonLabels = {
+  score: "점수로 보면",
+  concept: "개념으로 보면",
+};
 
 export const comparisonConclusion = `8·9·10번은 모두 '${distinction}'이에요.`;
 
@@ -76,6 +79,6 @@ export const sampleReport: Report = {
   text: {
     not_understood: "",
     misconception_explanations: "",
-    next_steps: "x에 여러 수를 넣어 두 식이 항상 같은지 확인해 보세요.",
+    next_steps: "$x$에 여러 수를 넣어 두 식이 항상 같은지 확인해 보세요.",
   },
 };

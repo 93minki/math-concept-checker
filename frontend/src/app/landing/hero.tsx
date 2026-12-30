@@ -48,7 +48,7 @@ export default function Hero() {
           height={1254}
           sizes="(max-width: 599px) 24vw, 12rem"
         />
-        <Mascot mood="waving" size={400} />
+        <Mascot mood="waving" size={400} preload />
       </figure>
     </section>
   );

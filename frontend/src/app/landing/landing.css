@@ -1,10 +1,5 @@
-.landing-shell {
-  --landing-width: 72rem;
-  --landing-tint: color-mix(
-    in srgb,
-    var(--color-accent) 10%,
-    var(--color-background-card)
-  );
+/* The paper color lives on body so short pages (/privacy) have no edge. */
+body:has(.landing-shell) {
   --landing-paper: light-dark(
     color-mix(
       in srgb,
@@ -14,12 +9,17 @@
     var(--color-background-body)
   );
   background: var(--landing-paper);
-  box-shadow: 0 0 0 1rem var(--landing-paper);
+  padding-bottom: 0;
 }
 
-body:has(.landing-shell) {
-  background: var(--color-background-body);
-  padding-bottom: 0;
+.landing-shell {
+  --landing-width: 72rem;
+  /* Dark stays at 18%: the accent text on it keeps 4.5:1 (4.58). */
+  --landing-tint: light-dark(
+    color-mix(in srgb, var(--color-accent) 10%, var(--color-background-card)),
+    color-mix(in srgb, var(--color-accent) 18%, var(--color-background-card))
+  );
+  background: var(--landing-paper);
 }
 
 .landing,
@@ -65,7 +65,8 @@ body:has(.landing-shell) {
 }
 
 .landing-login:hover,
-.landing-footer a:hover {
+.landing-footer a:hover,
+.landing-back:hover {
   text-decoration: underline;
   text-underline-offset: 0.18em;
 }
@@ -172,17 +173,29 @@ body:has(.landing-shell) {
   word-break: keep-all;
 }
 
-.landing-guide::before,
-.concept-dot {
+.landing-guide::before {
+  content: "";
   flex: none;
   width: 0.55rem;
   height: 0.55rem;
   border-radius: 50%;
-  background: var(--concept-color, var(--color-accent));
+  background: var(--color-accent);
 }
 
-.landing-guide::before {
-  content: "";
+/* Concepts are told apart by number; green, orange and red mean stages. */
+.concept-chip {
+  display: inline-grid;
+  place-items: center;
+  flex: none;
+  width: 1.375rem;
+  height: 1.375rem;
+  border-radius: var(--radius-full);
+  background: var(--landing-tint);
+  color: var(--color-text-accent);
+  font-size: 0.75rem;
+  font-weight: 700;
+  line-height: 1;
+  font-variant-numeric: tabular-nums;
 }
 
 .landing-guide > span,
@@ -230,24 +243,18 @@ body:has(.landing-shell) {
   word-break: keep-all;
 }
 
-.problem-thought::before,
+/* Speech tail: a turned square whose two outer edges carry the border. */
 .problem-thought::after {
   content: "";
   position: absolute;
-  inset-inline-start: var(--spacing-3);
-  inset-block-end: calc(-1 * var(--spacing-3));
+  inset-inline-start: var(--spacing-4);
+  inset-block-end: calc(-0.4rem - 0.5px);
   width: 0.75rem;
-  height: 0.45rem;
-  border: 1px solid var(--color-border-purple);
-  border-radius: 50%;
+  height: 0.75rem;
+  border-inline-end: 1px solid var(--color-border-purple);
+  border-block-end: 1px solid var(--color-border-purple);
   background: var(--color-background-card);
-}
-
-.problem-thought::after {
-  inset-block-end: calc(-1 * var(--spacing-4));
-  inset-inline-start: var(--spacing-1);
-  width: 0.42rem;
-  height: 0.27rem;
+  transform: rotate(45deg);
 }
 
 .landing-problem {
@@ -283,8 +290,25 @@ body:has(.landing-shell) {
 }
 
 .landing-problem .choice {
-  border-color: transparent;
   padding: var(--spacing-1) var(--spacing-2);
+}
+
+.landing-problem .choice:not(.report-choice-correct, .report-choice-wrong) {
+  border-color: transparent;
+}
+
+.landing-problem .report-choice-label {
+  margin-top: 0.4em;
+}
+
+.problem-block {
+  min-width: 0;
+}
+
+.problem-answer {
+  color: var(--color-text-primary);
+  font-weight: 650;
+  word-break: keep-all;
 }
 
 .landing-problem .choice-grid {
@@ -321,10 +345,47 @@ body:has(.landing-shell) {
     var(--color-data-red-4),
     var(--color-data-red-3)
   );
+  --label-height: 1.25rem;
+  --label-space: var(--spacing-1);
   display: grid;
   grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
-  gap: var(--comparison-gap);
-  align-items: end;
+  grid-template-areas:
+    "score-label concept-label"
+    "score concepts";
+  gap: 0 var(--comparison-gap);
+  align-items: start;
+}
+
+.comparison-label {
+  height: var(--label-height);
+  margin-bottom: var(--label-space);
+  color: var(--color-text-secondary);
+  font-size: var(--text-supporting-size);
+  font-weight: 650;
+  line-height: var(--label-height);
+}
+
+.comparison-label-score {
+  grid-area: score-label;
+}
+
+.comparison-label-concept {
+  grid-area: concept-label;
+}
+
+/* Tops line up; both boxes fill the row so the 8·9·10 line meets ④. */
+.comparison-score {
+  grid-area: score;
+  align-self: stretch;
+}
+
+.comparison-score .score-grid {
+  margin-top: auto;
+}
+
+.comparison-concepts {
+  grid-area: concepts;
+  align-self: stretch;
 }
 
 .comparison-score {
@@ -377,29 +438,8 @@ body:has(.landing-shell) {
   );
 }
 
-[data-concept-color="green"] {
-  --concept-color: light-dark(
-    var(--color-data-categorical-green),
-    var(--color-data-shamrock-3)
-  );
-}
-
-[data-concept-color="orange"] {
-  --concept-color: light-dark(
-    var(--color-data-orange-4),
-    var(--color-data-orange-3)
-  );
-}
-
-[data-concept-color="purple"] {
-  --concept-color: light-dark(
-    var(--color-data-categorical-purple),
-    var(--color-data-purple-3)
-  );
-}
-
-[data-concept-color="red"] {
-  --concept-color: var(--connection-color);
+.score-link {
+  display: none;
 }
 
 .score-missed::before,
@@ -430,13 +470,18 @@ body:has(.landing-shell) {
 
 .comparison-concepts {
   display: grid;
+  grid-template-rows: repeat(3, auto) 1fr;
   gap: var(--spacing-1);
   min-width: 0;
 }
 
+.comparison-concepts > li:last-child {
+  align-self: end;
+}
+
 .comparison-concepts > li {
   display: grid;
-  grid-template-columns: auto minmax(0, 1fr) minmax(6.25rem, 8rem);
+  grid-template-columns: auto minmax(0, 1fr) auto;
   align-items: center;
   gap: var(--spacing-2);
   min-width: 0;
@@ -467,10 +512,11 @@ body:has(.landing-shell) {
 
 .comparison-close {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
+  grid-template-columns: minmax(0, max-content) auto;
+  justify-content: start;
   align-items: center;
-  gap: var(--spacing-2);
-  margin-top: var(--spacing-2);
+  gap: var(--spacing-1);
+  margin-top: var(--spacing-3);
 }
 
 .comparison-close p {
@@ -483,8 +529,8 @@ body:has(.landing-shell) {
 }
 
 .comparison-close .mascot {
-  width: clamp(3.5rem, 12vw, 9rem);
-  justify-self: end;
+  width: clamp(3.5rem, 9vw, 6.5rem);
+  margin-block: calc(-1 * var(--spacing-3)) calc(-1 * var(--spacing-2));
 }
 
 #sample-report {
@@ -524,17 +570,12 @@ body:has(.landing-shell) {
   align-self: center;
 }
 
-.sample-concepts {
-  border: 1px solid var(--color-border);
-  border-radius: var(--radius-container);
-}
-
 .sample-concepts > li {
   display: grid;
   grid-template-columns: minmax(0, 1fr) minmax(10rem, 0.9fr);
   align-items: center;
   gap: var(--spacing-2);
-  padding: var(--spacing-2) var(--spacing-3);
+  padding-block: var(--spacing-2);
 }
 
 .sample-concepts > li + li {
@@ -598,7 +639,7 @@ body:has(.landing-shell) {
 
 .landing-cta {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(0, 2fr);
+  grid-template-columns: minmax(0, 2fr) minmax(0, 1fr);
   align-items: center;
   gap: var(--spacing-4);
   padding: var(--spacing-3) var(--spacing-6);
@@ -606,8 +647,10 @@ body:has(.landing-shell) {
   background: var(--landing-tint);
 }
 
+/* The pointer aims left, at the button. */
 .landing-cta .mascot {
-  justify-self: center;
+  justify-self: start;
+  width: min(100%, 11rem);
 }
 
 .cta-copy {
@@ -628,17 +671,29 @@ body:has(.landing-shell) {
 .landing-footer ul {
   display: flex;
   justify-content: center;
+  align-items: center;
   flex-wrap: wrap;
-  gap: var(--spacing-1) var(--spacing-2);
-  padding: var(--spacing-3) 0;
+  gap: 0 var(--spacing-2);
+  padding: var(--spacing-2) 0;
+}
+
+.landing-footer li {
+  display: inline-flex;
+  align-items: center;
+  column-gap: 0.25em;
+  min-height: var(--size-element-lg);
 }
 
 .landing-footer li + li::before {
   content: "·";
-  margin-inline-end: var(--spacing-2);
+  margin-inline-end: calc(var(--spacing-2) - 0.25em);
 }
 
-.landing-footer a {
+.landing-footer a,
+.landing-back {
+  display: inline-flex;
+  align-items: center;
+  min-height: var(--size-element-lg);
   color: var(--color-text-primary);
   text-decoration: underline;
   text-underline-offset: 0.16em;
@@ -647,6 +702,10 @@ body:has(.landing-shell) {
 .landing-privacy {
   max-width: 48rem;
   margin-block: var(--spacing-6);
+}
+
+.landing-back {
+  margin-top: var(--spacing-3);
 }
 
 .landing-privacy .privacy-consent-content {
@@ -670,17 +729,29 @@ body:has(.landing-shell) {
     --comparison-gap: var(--spacing-3);
     display: grid;
     grid-template-columns: minmax(0, 1fr);
+    grid-template-areas:
+      "score-label"
+      "score"
+      "concept-label"
+      "concepts";
     position: relative;
     padding-inline-end: var(--spacing-2);
+  }
+
+  .comparison-label-concept {
+    margin-top: var(--comparison-gap);
   }
 
   .score-missed:last-child::after {
     width: calc(50% + var(--score-padding) + var(--spacing-1));
   }
 
+  .comparison-concepts {
+    grid-template-rows: none;
+  }
+
   .comparison-concepts > li {
     position: relative;
-    grid-template-columns: auto minmax(0, 1fr) minmax(6.5rem, 27%);
   }
 
   .comparison-concepts > li:last-child::before {
@@ -699,9 +770,14 @@ body:has(.landing-shell) {
     border-inline-start: 1px solid var(--connection-color);
   }
 
+  /* Runs up past the "개념으로 보면" label to the line under the scores. */
   .comparison-concepts > li:first-child::after {
     inset-block-start: calc(
-      -1 * (var(--comparison-gap) + var(--score-padding) + 1px)
+      -1 *
+        (
+          var(--label-space) + var(--label-height) + var(--comparison-gap) +
+            var(--score-padding) + 1px
+        )
     );
   }
 
@@ -730,6 +806,25 @@ body:has(.landing-shell) {
     outline-offset: calc(-1 * var(--border-width));
   }
 
+  /* Under 8·9·10 (the last three of five columns), name their concept. */
+  .score-link {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    flex-wrap: wrap;
+    gap: 0 var(--spacing-1);
+    align-self: end;
+    width: calc((100% - 4 * var(--score-gap)) * 3 / 5 + 2 * var(--score-gap));
+    padding-top: var(--spacing-1);
+    border-block-start: var(--border-width) solid var(--connection-color);
+    color: var(--color-text-error);
+    font-size: var(--text-supporting-size);
+    font-weight: 650;
+    line-height: 1.35;
+    text-align: center;
+    word-break: keep-all;
+  }
+
   .score-missed::before,
   .score-missed::after,
   .comparison-concepts > li::after,
@@ -751,17 +846,16 @@ body:has(.landing-shell) {
   }
 
   .hero-panel {
+    container-type: inline-size;
     grid-template-columns: minmax(0, 1fr);
     padding-block: var(--spacing-4) 0;
   }
 
+  /* The title keeps clear of the picture; the paragraph starts below it. */
   .hero-copy h1 {
+    min-height: calc(30cqi - var(--spacing-4));
     max-width: calc(100% - min(28%, 8rem));
     font-size: clamp(1.66rem, 6.5vw, 2.8rem);
-  }
-
-  .hero-description {
-    max-width: min(68%, 34ch);
   }
 
   .hero-art {
@@ -790,6 +884,21 @@ body:has(.landing-shell) {
     width: min(100%, 8rem);
     justify-self: end;
     transform: translateY(-0.3rem);
+  }
+
+  /* The answer mark drops under the choice so the sentence keeps its width. */
+  .landing-problem .report-choice {
+    flex-wrap: wrap;
+    row-gap: 0;
+  }
+
+  .landing-problem .report-choice .problem-text {
+    flex: 1 1 0;
+  }
+
+  .landing-problem .report-choice-label {
+    flex-basis: 100%;
+    margin: 0 0 0 calc(24px + 10px);
   }
 
   .problem-thought {
@@ -839,22 +948,24 @@ body:has(.landing-shell) {
   .landing-flow {
     column-gap: 0.3em;
     padding-inline: var(--spacing-2);
-    font-size: clamp(0.66rem, 3.15vw, var(--text-supporting-size));
+    font-size: max(0.8125rem, min(3.15vw, var(--text-supporting-size)));
   }
 
+  /* Wrap between steps, never inside one. */
   .landing-flow li {
     gap: 0.3em;
+    white-space: nowrap;
   }
 
   .landing-cta {
-    grid-template-columns: minmax(0, 1fr);
-    justify-items: center;
-    gap: var(--spacing-2);
+    grid-template-columns: minmax(0, 1fr) minmax(0, 5.5rem);
+    align-items: end;
+    gap: var(--spacing-1);
     padding: var(--spacing-3);
   }
 
   .landing-cta .mascot {
-    width: min(45%, 8rem);
+    width: 100%;
   }
 
   .cta-copy {

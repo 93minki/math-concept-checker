@@ -1,7 +1,7 @@
 import { Button } from "@astryxdesign/core/Button";
 import { Card } from "@astryxdesign/core/Card";
 import { VStack } from "@astryxdesign/core/VStack";
-import { StageIndicator } from "@/app/(protected)/diagnoses/[id]/report-summary";
+import { StageBadge } from "@/app/(protected)/diagnoses/[id]/report-summary";
 import { ChoiceNumber } from "@/components/choice-number";
 import Mascot from "@/components/mascot";
 import { MathText } from "@/components/math-text";
@@ -10,12 +10,21 @@ import Hero from "./hero";
 import ReportPreview from "./report-preview";
 import {
   comparisonConclusion,
+  comparisonLabels,
   concepts,
   exampleProblem,
   guideTitles,
   signupLabel,
   steps,
 } from "./landing-content";
+
+function ConceptChip({ number }: { number: number }) {
+  return (
+    <span className="concept-chip" aria-hidden="true">
+      {number}
+    </span>
+  );
+}
 
 function ProblemExample() {
   return (
@@ -31,42 +40,50 @@ function ProblemExample() {
             {exampleProblem.thought}
           </figcaption>
         </figure>
-        <article
-          className="problem-sheet landing-problem"
-          aria-label="예시 문제"
-        >
-          <p className="problem-assessment">{exampleProblem.assessment}</p>
-          <div className="question">
-            <ProblemText text={exampleProblem.question} />
-            <p className="problem-equation">
-              <MathText text={exampleProblem.equation} />
-            </p>
-          </div>
-          <ol className="choice-grid choice-area">
-            {exampleProblem.choices.map((choice, index) => {
-              const number = index + 1;
-              return (
-                <li
-                  className="choice report-choice"
-                  data-selected={
-                    number === exampleProblem.selected || undefined
-                  }
-                  key={choice}
-                >
-                  <ChoiceNumber number={number} />
-                  <ProblemText text={choice} />
-                  {number === exampleProblem.selected && (
-                    <span className="visually-hidden">선택한 답</span>
-                  )}
-                </li>
-              );
-            })}
-          </ol>
-        </article>
+        <VStack className="problem-block" gap={2}>
+          <article
+            className="problem-sheet landing-problem"
+            aria-label="예시 문제"
+          >
+            <p className="problem-assessment">{exampleProblem.assessment}</p>
+            <div className="question">
+              <ProblemText text={exampleProblem.question} />
+              <p className="problem-equation">
+                <MathText text={exampleProblem.equation} />
+              </p>
+            </div>
+            <ol className="choice-grid choice-area">
+              {exampleProblem.choices.map((choice, index) => {
+                const number = index + 1;
+                const wrong = number === exampleProblem.selected;
+                const correct = number === exampleProblem.answer;
+                return (
+                  <li
+                    className={`choice report-choice${correct ? " report-choice-correct" : wrong ? " report-choice-wrong" : ""}`}
+                    key={choice}
+                  >
+                    <ChoiceNumber number={number} />
+                    <ProblemText text={choice} />
+                    {correct ? (
+                      <span className="report-choice-label">정답 ✓</span>
+                    ) : wrong ? (
+                      <span className="report-choice-label">고른 답 ✗</span>
+                    ) : null}
+                  </li>
+                );
+              })}
+            </ol>
+          </article>
+          <p className="problem-answer">
+            <MathText text={exampleProblem.explanation} />
+          </p>
+        </VStack>
       </VStack>
     </section>
   );
 }
+
+const missedConcept = concepts.length;
 
 function Comparison() {
   return (
@@ -77,10 +94,13 @@ function Comparison() {
       <Card className="comparison-card" padding={5}>
         <h3 className="landing-card-title">같은 시험, 개념으로 보면</h3>
         <VStack className="comparison-grid">
+          <p className="comparison-label comparison-label-score">
+            {comparisonLabels.score}
+          </p>
           <VStack className="comparison-score" gap={2}>
             <strong className="score-number">70점</strong>
             <ol className="score-grid" aria-label="문항별 채점 결과">
-              {concepts.flatMap(({ color, questions, name }) =>
+              {concepts.flatMap(({ questions, name }, conceptIndex) =>
                 questions.map((number) => {
                   const correct = number < 8;
                   return (
@@ -88,7 +108,6 @@ function Comparison() {
                       className={
                         correct ? "score-cell" : "score-cell score-missed"
                       }
-                      data-concept-color={color}
                       key={number}
                     >
                       <strong>{number}번</strong>
@@ -101,25 +120,32 @@ function Comparison() {
                       <span className="visually-hidden">
                         {correct ? "✓ 맞음" : "✗ 틀림"} · {name}
                       </span>
-                      <span className="concept-dot" aria-hidden="true" />
+                      <ConceptChip number={conceptIndex + 1} />
                     </li>
                   );
                 }),
               )}
             </ol>
+            <p className="score-link" aria-hidden="true">
+              → <ConceptChip number={missedConcept} />{" "}
+              {concepts[missedConcept - 1].name}
+            </p>
           </VStack>
+          <p className="comparison-label comparison-label-concept">
+            {comparisonLabels.concept}
+          </p>
           <ul
             className="comparison-concepts"
             aria-label="개념별 문항과 이해 단계"
           >
-            {concepts.map(({ color, name, questions, stage }) => (
-              <li key={name} data-concept-color={color}>
-                <span className="concept-dot" aria-hidden="true" />
+            {concepts.map(({ name, questions, stage }, index) => (
+              <li key={name}>
+                <ConceptChip number={index + 1} />
                 <VStack gap={0}>
                   <strong>{name}</strong>
                   <small>{questions.join("·")}번</small>
                 </VStack>
-                <StageIndicator name={name} stage={stage} />
+                <StageBadge stage={stage} />
               </li>
             ))}
           </ul>
@@ -149,7 +175,6 @@ export default function Landing() {
         ))}
       </ol>
       <section className="landing-cta" aria-labelledby="cta-heading">
-        <Mascot mood="waving" size={200} />
         <VStack className="cta-copy" gap={3}>
           <h2 id="cta-heading">내가 아는 개념부터 확인해요</h2>
           <Button
@@ -159,6 +184,7 @@ export default function Landing() {
             href="/signup"
           />
         </VStack>
+        <Mascot mood="pointing" size={200} />
       </section>
     </main>
   );

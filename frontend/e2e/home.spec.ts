@@ -1,5 +1,8 @@
 import { expect, test } from "@playwright/test";
-import { measureIndicatorContrast } from "./indicator-contrast";
+import {
+  measureIndicatorContrast,
+  measureTextContrast,
+} from "./indicator-contrast";
 
 test("로그아웃 사용자는 /에서 랜딩을 본다", async ({ page }) => {
   await page.goto("/");
@@ -81,27 +84,55 @@ for (const colorScheme of ["light", "dark"] as const) {
           (label) => label.scrollWidth - label.clientWidth,
         ),
       ).toBeLessThanOrEqual(0);
-      const flowRows = await page
+      const flow = await page
         .getByRole("list", { name: "진단 흐름" })
         .getByRole("listitem")
-        .evaluateAll(
-          (steps) =>
-            new Set(steps.map((step) => step.getBoundingClientRect().top)).size,
-        );
-      expect(flowRows).toBe(1);
+        .evaluateAll((steps) => ({
+          rows: new Set(steps.map((step) => step.getBoundingClientRect().top))
+            .size,
+          fontSizes: steps.map((step) =>
+            parseFloat(getComputedStyle(step).fontSize),
+          ),
+        }));
+      // Phones may wrap the flow onto two lines, never shrink it below 13px.
+      expect(flow.rows).toBeLessThanOrEqual(width < 600 ? 2 : 1);
+      for (const size of flow.fontSizes)
+        expect(size).toBeGreaterThanOrEqual(13);
 
-      const dots = await page
-        .locator(".comparison-card .concept-dot")
-        .evaluateAll(measureIndicatorContrast);
-      expect(dots).toHaveLength(14);
-      expect(new Set(dots.map(({ fill }) => fill.join(","))).size).toBe(4);
-      for (const dot of dots)
-        expect(dot.backgroundContrast).toBeGreaterThanOrEqual(3);
+      const footerLinks = await page
+        .getByRole("contentinfo")
+        .getByRole("link")
+        .evaluateAll((links) =>
+          links.map((link) => link.getBoundingClientRect().height),
+        );
+      expect(footerLinks).toHaveLength(2);
+      for (const height of footerLinks)
+        expect(height).toBeGreaterThanOrEqual(44);
+
+      // Concepts are numbered chips in one color; stage colors stay on stages.
+      const chips = await page
+        .locator(
+          ".score-cell > .concept-chip, .comparison-concepts .concept-chip",
+        )
+        .evaluateAll(measureTextContrast);
+      expect(chips).toHaveLength(14);
+      expect(new Set(chips.map(({ text }) => text.join(","))).size).toBe(1);
+      for (const chip of chips)
+        expect(chip.contrast).toBeGreaterThanOrEqual(4.5);
+      const pills = await page
+        .locator(".landing-guide > span, .sample-unit")
+        .evaluateAll(measureTextContrast);
+      expect(pills).toHaveLength(4);
+      for (const pill of pills)
+        expect(pill.contrast).toBeGreaterThanOrEqual(4.5);
+      await expect(page.locator(".score-link")).toBeVisible({
+        visible: width < 600,
+      });
 
       const bars = await page
         .locator(".landing .stage-progress .astryx-progress-bar-fill")
         .evaluateAll(measureIndicatorContrast);
-      expect(bars).toHaveLength(9);
+      expect(bars).toHaveLength(5);
       for (const bar of bars) {
         expect(bar.backgroundContrast).toBeGreaterThanOrEqual(3);
         expect(bar.trackContrast).toBeGreaterThanOrEqual(3);
@@ -143,6 +174,19 @@ test("로그아웃 상태에서 푸터의 개인정보 안내를 열 수 있다"
   await expect(
     page.getByRole("banner").getByRole("link", { name: "수학 개념 체커" }),
   ).toHaveAttribute("href", "/");
+  // A short page shows no edge where the paper color ends.
+  const colors = await page.evaluate(() => ({
+    body: getComputedStyle(document.body).backgroundColor,
+    shell: getComputedStyle(document.querySelector(".landing-shell")!)
+      .backgroundColor,
+  }));
+  expect(colors.body).toBe(colors.shell);
+  const back = page.getByRole("main").getByRole("link", {
+    name: "처음 화면으로",
+  });
+  expect((await back.boundingBox())?.height).toBeGreaterThanOrEqual(44);
+  await back.click();
+  await expect(page).toHaveURL(/\/$/);
 });
 
 test("랜딩의 OG 설명과 이미지가 공개되어 있다", async ({ page, request }) => {

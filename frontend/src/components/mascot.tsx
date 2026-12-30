@@ -18,9 +18,12 @@ const pictures: Record<MascotMood, string> = {
 export default function Mascot({
   mood,
   size = 160,
+  preload = false,
 }: {
   mood: MascotMood;
   size?: number;
+  /** Load early when the picture is the page's largest first paint. */
+  preload?: boolean;
 }) {
   return (
     <span className={`mascot mascot-${mood}`} aria-hidden="true">
@@ -30,6 +33,7 @@ export default function Mascot({
         width={size}
         height={size}
         sizes={`${size}px`}
+        preload={preload}
       />
     </span>
   );

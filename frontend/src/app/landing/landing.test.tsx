@@ -1,6 +1,7 @@
 import { cleanup, render, screen, within } from "@testing-library/react";
 import { afterEach, expect, test } from "vitest";
-import LandingPage from "./page";
+import LandingPage, { metadata } from "./page";
+import { heroDescription } from "./landing-content";
 import LandingLayout from "./layout";
 
 afterEach(cleanup);
@@ -31,6 +32,7 @@ test("랜딩은 확정된 순서와 문구, 가입·개인정보 링크를 보�
     "sample-report",
   );
   expect(screen.getByText("하루 3번 진단 · 카카오로 바로 가입")).toBeTruthy();
+  expect(metadata.description).toBe(heroDescription);
   expect(container.textContent).not.toMatch(
     /SCORE vs CONCEPT|PROCESS|BENEFIT|SAMPLE REPORT|무료/,
   );
@@ -93,7 +95,7 @@ test("랜딩은 확정된 순서와 문구, 가입·개인정보 링크를 보�
   expect(screen.queryByRole("button", { name: "다음 슬라이드" })).toBeNull();
 });
 
-test("승인 문항의 수식과 선택된 ①을 읽을 수 있다", () => {
+test("승인 문항은 고른 오답 ①과 정답 ②를 글자로 보이고 정답 이유를 알려 준다", () => {
   render(<LandingPage />);
   const problem = screen.getByRole("article", { name: "예시 문제" });
   expect(
@@ -107,10 +109,20 @@ test("승인 문항의 수식과 선택된 ①을 읽을 수 있다", () => {
   );
   const choices = within(problem).getAllByRole("listitem");
   expect(choices).toHaveLength(3);
-  expect(choices[0].textContent).toContain("선택한 답");
-  expect(
-    choices.slice(1).some((choice) => choice.hasAttribute("data-selected")),
-  ).toBe(false);
+  expect(choices[0].classList.contains("report-choice-wrong")).toBe(true);
+  expect(within(choices[0]).getByText("고른 답 ✗")).toBeTruthy();
+  expect(choices[1].classList.contains("report-choice-correct")).toBe(true);
+  expect(within(choices[1]).getByText("정답 ✓")).toBeTruthy();
+  expect(choices[2].querySelector(".report-choice-label")).toBeNull();
+  expect(choices.some((choice) => choice.hasAttribute("data-selected"))).toBe(
+    false,
+  );
+  const answer = problem.parentElement?.querySelector(".problem-answer");
+  expect(answer?.textContent).toMatch(/^정답은 ②예요\./);
+  expect(answer?.textContent).toMatch(
+    /에 어떤 수를 넣어도 성립하니까 항등식이에요\.$/,
+  );
+  expect(answer?.querySelector(".katex annotation")?.textContent).toBe("x");
   expect(
     screen.getByText(
       "이렇게 생각했을 수 있어요: 문자가 들어 있으면 모두 방정식이라고요.",
@@ -118,24 +130,46 @@ test("승인 문항의 수식과 선택된 ①을 읽을 수 있다", () => {
   ).toBeTruthy();
 });
 
-test("채점표는 맞음 7개와 틀림 3개를 개념별로 연결한다", () => {
+test("채점표는 맞음 7개와 틀림 3개를 개념 번호로 연결한다", () => {
   render(<LandingPage />);
+  expect(screen.getByText("점수로 보면")).toBeTruthy();
+  expect(screen.getByText("개념으로 보면")).toBeTruthy();
+  const scoreList = screen.getByRole("list", { name: "문항별 채점 결과" });
+  expect(
+    Array.from(
+      scoreList.querySelectorAll(".score-cell > .concept-chip"),
+      (chip) => chip.textContent,
+    ),
+  ).toEqual(["1", "1", "2", "2", "2", "3", "3", "4", "4", "4"]);
   const scores = within(screen.getByRole("list", { name: "문항별 채점 결과" }));
   expect(scores.getAllByText(/^✓ 맞음 ·/)).toHaveLength(7);
   expect(scores.getAllByText(/^✗ 틀림 · 방정식과 항등식의 구별$/)).toHaveLength(
     3,
   );
-  const legend = within(
-    screen.getByRole("list", { name: "개념별 문항과 이해 단계" }),
-  );
+  const legendList = screen.getByRole("list", {
+    name: "개념별 문항과 이해 단계",
+  });
+  const legend = within(legendList);
   expect(legend.getByText("8·9·10번")).toBeTruthy();
+  expect(
+    Array.from(
+      legendList.querySelectorAll(".concept-chip"),
+      (chip) => chip.textContent,
+    ),
+  ).toEqual(["1", "2", "3", "4"]);
+  expect(legend.getByText("아직 이해 못 함")).toBeTruthy();
+  // The comparison shows stage badges only; bars belong to the report.
+  expect(legend.queryAllByRole("progressbar")).toHaveLength(0);
+  expect(document.querySelector(".score-link")?.textContent).toBe(
+    "→ 4 방정식과 항등식의 구별",
+  );
   expect(
     screen.getByText("8·9·10번은 모두 '방정식과 항등식의 구별'이에요."),
   ).toBeTruthy();
   const bars = screen.getAllByRole("progressbar", {
     name: "등식의 뜻 이해 단계: 깊이 이해",
   });
-  expect(bars).toHaveLength(2);
+  expect(bars).toHaveLength(1);
   expect(bars[0].getAttribute("aria-valuemax")).toBe("3");
 });
 
@@ -146,24 +180,27 @@ test("예시 리포트는 단원 단계 한 번과 오개념·학습 방향을 �
   });
   const report = within(sample);
   expect(report.getByText("중1 · 문자의 사용과 식")).toBeTruthy();
-  expect(report.getAllByRole("heading", { name: "단원 이해도" })).toHaveLength(
-    1,
-  );
+  // Same section names as the real report (report-summary.tsx).
+  expect(report.getAllByRole("heading", { name: "단원 이해" })).toHaveLength(1);
   expect(
     report.getByRole("heading", { name: "방정식과 항등식의 구별" }),
   ).toBeTruthy();
   expect(
     report.getAllByRole("progressbar", { name: "단원 이해 단계: 기본 이해" }),
   ).toHaveLength(1);
-  expect(report.getByText("추정 오개념")).toBeTruthy();
+  expect(report.getByText("이렇게 생각했을 수 있어요")).toBeTruthy();
+  expect(report.getByText("다음 학습 방향")).toBeTruthy();
+  expect(sample.textContent).not.toMatch(/단원 이해도|추정 오개념/);
   expect(
     report.getByText(
       "문자가 들어 있으면 모두 방정식이라고 생각했을 수 있어요.",
     ),
   ).toBeTruthy();
-  expect(
-    report.getByText("x에 여러 수를 넣어 두 식이 항상 같은지 확인해 보세요."),
-  ).toBeTruthy();
+  const nextSteps = report.getByText("다음 학습 방향").nextElementSibling;
+  expect(nextSteps?.textContent).toMatch(
+    /에 여러 수를 넣어 두 식이 항상 같은지 확인해 보세요\.$/,
+  );
+  expect(nextSteps?.querySelector(".katex annotation")?.textContent).toBe("x");
   expect(sample.textContent).not.toMatch(/\d+\s*(?:%|점)/);
   expect(sample.textContent).not.toContain("아직 미이해");
   for (const bar of report.getAllByRole("progressbar")) {
