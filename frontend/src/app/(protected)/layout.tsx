@@ -2,6 +2,15 @@ import HomeActions from "./home-actions";
 import { AdminProvider, StudentBody } from "./admin-role";
 import { redirect } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
+import type { Viewport } from "next";
+
+// The phone tab bar pads itself with env(safe-area-inset-bottom), which is
+// only reported when the page covers the whole screen.
+export const viewport: Viewport = {
+  width: "device-width",
+  initialScale: 1,
+  viewportFit: "cover",
+};
 
 export default async function ProtectedLayout({
   children,

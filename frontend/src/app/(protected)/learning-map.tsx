@@ -1,45 +1,55 @@
+"use client";
 import { Badge } from "@astryxdesign/core/Badge";
+import { BottomSheet } from "@astryxdesign/core/BottomSheet";
 import { Button } from "@astryxdesign/core/Button";
-import { Card } from "@astryxdesign/core/Card";
 import { MoreMenu } from "@astryxdesign/core/MoreMenu";
-import { HStack } from "@astryxdesign/core/HStack";
-import { ProgressBar } from "@astryxdesign/core/ProgressBar";
-import { VStack } from "@astryxdesign/core/VStack";
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import {
+  useEffect,
+  useId,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type ReactNode,
+  type RefObject,
+} from "react";
 import type { Quota, Unit } from "@/lib/diagnosis-api";
+import { layoutPath } from "@/lib/path-layout";
+import { quotaName } from "@/lib/stage-names";
+import { isPhoneNow, useIsPhone } from "@/lib/use-is-phone";
 import {
   gradeProgress,
   progressLabels,
   unitProgress,
+  type DiagnosedStage,
   type Progress,
 } from "@/lib/unit-progress";
 import "./learning-map.css";
 
-export type ViewProps = {
-  units: Unit[];
-  allUnits: Unit[];
-  grade: string;
-  search: boolean;
-  busy: boolean;
-  start: (unit: Unit) => void;
+export type StartState = { unitId: number; restart: boolean } | null;
+/** What a unit's buttons do; owned by `unit-selection.tsx`. */
+export type UnitActions = {
+  starting: StartState;
+  /** The unit whose last start failed (its error sits above its button). */
+  startError: number | null;
+  start: (unit: Unit, restart?: boolean) => void;
   conflictNode: (unit: Unit) => ReactNode;
-  embedded?: boolean;
-  quota?: Quota | null;
 };
+export type MapProps = UnitActions & { units: Unit[]; grade: string };
+
 const badges: Partial<
   Record<Progress, "success" | "warning" | "error" | "info" | "neutral">
 > = {
-  conquered: "success",
-  half: "warning",
-  retry: "error",
+  deep: "success",
+  basic: "warning",
+  not_yet: "error",
   in_progress: "info",
   done_unknown: "neutral",
 };
-function StateIcon({ state }: { state: Progress }) {
+function Icon({ children, size = 20 }: { children: ReactNode; size?: number }) {
   return (
     <svg
-      width="24"
-      height="24"
+      width={size}
+      height={size}
       viewBox="0 0 24 24"
       fill="none"
       stroke="currentColor"
@@ -48,353 +58,598 @@ function StateIcon({ state }: { state: Progress }) {
       strokeLinejoin="round"
       aria-hidden="true"
     >
-      {(state === "conquered" || state === "done_unknown") && (
-        <path d="m5 12 4 4L19 6" />
-      )}
-      {state === "in_progress" && (
-        <path d="M8 5v14l11-7z" fill="currentColor" />
-      )}
-      {state === "half" && (
-        <>
-          <circle cx="12" cy="12" r="9" />
-          <path d="M12 3a9 9 0 0 1 0 18z" fill="currentColor" />
-        </>
-      )}
-      {state === "retry" && (
-        <>
-          <path d="M20 11a8 8 0 1 0-2 6" />
-          <path d="M20 4v7h-7" />
-        </>
-      )}
+      {children}
     </svg>
   );
 }
+/** The mark inside a path dot; half-filled "기본 이해" is drawn by CSS. */
+function DotMark({ state, number }: { state: Progress; number: number }) {
+  if (state === "deep" || state === "done_unknown")
+    return (
+      <Icon>
+        <path d="m5 12.5 4.5 4.5L19 7.5" />
+      </Icon>
+    );
+  if (state === "not_yet")
+    return (
+      <Icon size={18}>
+        <path d="M19.5 12a7.5 7.5 0 1 1-2.2-5.3" />
+        <path d="M19.5 4v4h-4" />
+      </Icon>
+    );
+  if (state === "in_progress")
+    return (
+      <Icon size={18}>
+        <path d="M4 20h4L18.5 9.5l-4-4L4 16z" />
+        <path d="m13 7 4 4" />
+      </Icon>
+    );
+  if (state === "basic") return null;
+  return <>{number}</>;
+}
+export function ArrowIcon() {
+  return (
+    <Icon>
+      <path d="M5 12h14" />
+      <path d="m13 6 6 6-6 6" />
+    </Icon>
+  );
+}
+function ResultIcon() {
+  return (
+    <Icon>
+      <path d="M4 20V10" />
+      <path d="M10 20V4" />
+      <path d="M16 20v-7" />
+      <path d="M3 20h18" />
+    </Icon>
+  );
+}
+function AlertIcon() {
+  return (
+    <Icon>
+      <circle cx="12" cy="12" r="9" />
+      <path d="M12 7v6" />
+      <path d="M12 16.5v.01" />
+    </Icon>
+  );
+}
+
+const stageKeys: { stage: DiagnosedStage; label: string }[] = [
+  { stage: "deep", label: progressLabels.deep },
+  { stage: "basic", label: progressLabels.basic },
+  { stage: "not_yet", label: progressLabels.not_yet },
+  { stage: "done_unknown", label: progressLabels.done_unknown },
+];
+/**
+ * Progress for one grade (plan #56 decision 1): diagnosed units counted once,
+ * a bar split by stage colour, the count per stage, and the quota badge.
+ */
 export function Summary({
   units,
   grade,
   quota,
+  quotaError = false,
 }: {
   units: Unit[];
   grade: string;
   quota?: Quota | null;
+  quotaError?: boolean;
 }) {
-  const { total, conquered } = gradeProgress(units, grade);
+  const { total, diagnosed, counts, cells } = gradeProgress(units, grade);
+  const shownKeys = stageKeys.filter(
+    ({ stage }) => stage !== "done_unknown" || counts.done_unknown > 0,
+  );
+  const remaining = quota && !quota.unlimited ? quota.remaining : null;
   return (
-    <VStack gap={2}>
-      <p>
-        {grade} · {total}단원 중 {conquered}개 정복
-      </p>
-      {quota && !quota.unlimited && (
-        <p>
-          오늘 남은 개념 체크 {quota.remaining}/{quota.limit}
+    <section className="home-summary" aria-label={`${grade} 진도`}>
+      <div className="summary-head">
+        <p className="summary-title">
+          <strong>{grade}</strong> · {total}단원 중 {diagnosed}개 진단
         </p>
-      )}
-      <div className="summary-progress">
-        <ProgressBar
-          label={`${grade} 정복 진행`}
-          value={conquered}
-          max={total}
-          isLabelHidden
-        />
-        <span>
-          {conquered} / {total}
-        </span>
+        {quota && !quota.unlimited && remaining !== null && (
+          <p
+            className="quota-badge"
+            data-low={remaining <= 1 ? "true" : undefined}
+          >
+            오늘 남은 {quotaName} {remaining}/{quota.limit}
+          </p>
+        )}
+        {quotaError && (
+          <p className="quota-error">
+            남은 {quotaName} 수를 불러오지 못했어요. 새로고침해 주세요.
+          </p>
+        )}
       </div>
-    </VStack>
+      <div
+        className="stage-bar"
+        role="img"
+        aria-label={`${shownKeys
+          .map(({ stage, label }) => `${label} ${counts[stage]}단원`)
+          .join(", ")}, 진단 안 한 단원 ${total - diagnosed}개`}
+        style={{
+          gridTemplateColumns: `repeat(${Math.max(total, 1)}, minmax(0, 1fr))`,
+        }}
+      >
+        {Array.from({ length: total }, (_, index) => (
+          <i key={index} data-stage={cells[index]} />
+        ))}
+      </div>
+      {diagnosed > 0 && (
+        <ul className="stage-key" aria-hidden="true">
+          {shownKeys.map(({ stage, label }) => (
+            <li key={stage}>
+              <i data-stage={stage} />
+              {label} {counts[stage]}
+            </li>
+          ))}
+        </ul>
+      )}
+    </section>
   );
 }
-function Details({
+
+const shownConcepts = 5;
+/** Concept names as plain text (F25), five first and the rest on request. */
+function ConceptList({ concepts }: { concepts: string[] }) {
+  const [open, setOpen] = useState(false);
+  const listId = useId();
+  if (!concepts.length) return null;
+  const rest = concepts.length - shownConcepts;
+  const shown = open ? concepts : concepts.slice(0, shownConcepts);
+  return (
+    <section className="concept-section" aria-label="주요 개념">
+      <h4>주요 개념</h4>
+      <ul id={listId}>
+        {shown.map((concept, index) => (
+          <li key={`${index}-${concept}`}>{concept}</li>
+        ))}
+      </ul>
+      {rest > 0 && (
+        <button
+          type="button"
+          className="concept-more"
+          aria-expanded={open}
+          aria-controls={listId}
+          onClick={() => setOpen(!open)}
+        >
+          {open ? "접기" : `${rest}개 더 보기`}
+          <Icon size={18}>
+            <path d={open ? "m6 15 6-6 6 6" : "m6 9 6 6 6-6"} />
+          </Icon>
+        </button>
+      )}
+    </section>
+  );
+}
+
+function StateBadge({ state }: { state: Progress }) {
+  const variant = badges[state];
+  return (
+    <p className="learning-state">
+      {variant ? (
+        <Badge label={progressLabels[state]} variant={variant} />
+      ) : (
+        <span className="learning-state-plain">{progressLabels[state]}</span>
+      )}
+    </p>
+  );
+}
+
+/**
+ * One unit's details: name and stage, then the actions right under them
+ * (F3), then the concepts. Used by the desktop panel, the phone sheet and
+ * the search results (`compact`).
+ */
+export function Details({
   unit,
-  props,
+  actions,
+  compact = false,
   headingRef,
+  foundConcept,
 }: {
   unit: Unit;
-  props: ViewProps;
-  headingRef?: React.RefObject<HTMLHeadingElement | null>;
+  actions: UnitActions;
+  compact?: boolean;
+  headingRef?: RefObject<HTMLHeadingElement | null>;
+  foundConcept?: string | null;
 }) {
   const state = unitProgress(unit);
   const resume = unit.in_progress_diagnosis_id;
-  const actions = [
-    ...(resume
-      ? [
-          {
-            label: "새로 시작하기",
-            onClick: () => props.start(unit),
-            isDisabled: props.busy,
-          },
-        ]
-      : []),
-    ...(unit.latest_result
-      ? [
-          {
-            label: "결과 보기",
-            href: `/diagnoses/${unit.latest_result.diagnosis_id}`,
-          },
-        ]
-      : []),
-  ];
+  const result = unit.latest_result;
+  const busy = actions.starting !== null;
+  const pressed =
+    actions.starting?.unitId === unit.id && !actions.starting.restart;
+  const failed = actions.startError === unit.id;
+  const errorRef = useRef<HTMLParagraphElement>(null);
+  useEffect(() => {
+    if (failed) errorRef.current?.focus({ preventScroll: false });
+  }, [failed]);
+  const unavailable = unit.status === "unavailable" && !result;
   const label = resume
     ? "이어서 풀기"
-    : unit.status === "unavailable" && !unit.latest_result
+    : unavailable
       ? "준비 중"
-      : unit.latest_result
-        ? "다시 진단하기"
-        : "진단 시작하기";
+      : pressed
+        ? "시작하는 중…"
+        : result
+          ? "다시 진단하기"
+          : "진단 시작하기";
+  const Heading = compact ? "h4" : "h3";
   return (
     <>
-      {!props.search && (
-        <span className="concept-icon" aria-hidden="true">
-          <svg
-            viewBox="0 0 40 40"
-            width="40"
-            height="40"
-            fill="none"
-            stroke="currentColor"
-            strokeWidth="2.5"
-            strokeLinecap="round"
+      <div className="detail-head">
+        {!compact && (
+          <span className="concept-icon" aria-hidden="true">
+            <svg
+              viewBox="0 0 40 40"
+              width="40"
+              height="40"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="2.5"
+              strokeLinecap="round"
+            >
+              <path d="M5 10h10M10 5v10M25 10h10M5 29h10M10 24h.01M10 34h.01M26 25l8 8m0-8-8 8" />
+            </svg>
+          </span>
+        )}
+        <div className="learning-info">
+          <Heading
+            tabIndex={compact ? undefined : -1}
+            ref={compact ? undefined : headingRef}
           >
-            <path d="M5 10h10M10 5v10M25 10h10M5 29h10M10 24h.01M10 34h.01M26 25l8 8m0-8-8 8" />
-          </svg>
-        </span>
-      )}
-      <VStack gap={1} className="learning-info">
-        {props.search ? (
-          <h4>
             {unit.number}. {unit.name}
-          </h4>
-        ) : (
-          <h3 tabIndex={-1} ref={headingRef}>
-            {unit.number}. {unit.name}
-          </h3>
-        )}
-        <p>{unit.publisher} 기준</p>
-        {unit.status === "partial" && <p>이 단원은 일부 내용만 진단해요</p>}
-      </VStack>
-      <p className="learning-state">
-        {badges[state] ? (
-          <Badge label={progressLabels[state]} variant={badges[state]} />
-        ) : (
-          <span className="learning-state-plain">{progressLabels[state]}</span>
-        )}
-      </p>
-      {!props.search && (
-        <div className="concept-section">
-          <h4>주요 개념</h4>
-          <div className="concept-chips">
-            {unit.concepts.map((concept, index) => (
-              <span key={`${index}-${concept}`}>{concept}</span>
-            ))}
-          </div>
+          </Heading>
+          <p>{unit.publisher} 기준</p>
+          {unit.status === "partial" && <p>이 단원은 일부 내용만 진단해요</p>}
+          {foundConcept && (
+            <p className="found-concept">개념 “{foundConcept}”에서 찾았어요</p>
+          )}
+          <StateBadge state={state} />
         </div>
+      </div>
+      {failed && (
+        <p className="start-error" role="alert" tabIndex={-1} ref={errorRef}>
+          <AlertIcon />
+          <span>진단을 시작하지 못했어요. 다시 시도해 주세요.</span>
+        </p>
       )}
-      <HStack className="learning-actions">
+      <div className="learning-actions" data-more={resume ? "true" : undefined}>
         <Button
           label={label}
-          icon={!props.search ? <StateIcon state="in_progress" /> : undefined}
+          icon={<ArrowIcon />}
           variant="primary"
           size="lg"
           width="100%"
-          isDisabled={!resume && (props.busy || unit.status === "unavailable")}
+          isLoading={pressed}
+          isDisabled={!resume && (busy || unavailable)}
           {...(resume
             ? { href: `/diagnoses/${resume}` }
-            : { onClick: () => props.start(unit) })}
+            : { onClick: () => actions.start(unit) })}
         />
-        <HStack className="learning-more">
-          {actions.length > 0 && (
-            <MoreMenu label={`${unit.name} 더보기`} items={actions} size="lg" />
-          )}
-        </HStack>
-      </HStack>
-      {props.conflictNode(unit)}
+        {resume && (
+          <MoreMenu
+            label={`${unit.name} 더보기`}
+            items={[
+              {
+                label: "새로 시작하기",
+                onClick: () => actions.start(unit),
+                isDisabled: busy,
+              },
+            ]}
+            variant="secondary"
+            size="lg"
+          />
+        )}
+        {result && (
+          <Button
+            label="결과 보기"
+            icon={<ResultIcon />}
+            variant="secondary"
+            size="lg"
+            width="100%"
+            href={`/diagnoses/${result.diagnosis_id}`}
+          />
+        )}
+      </div>
+      {actions.conflictNode(unit)}
+      {!compact && <ConceptList concepts={unit.concepts} />}
     </>
   );
 }
-export default function LearningMap(props: ViewProps) {
-  const [selectedId, setSelectedId] = useState<number | null>(null);
+
+/** A search result row: the same details without the tile and concepts. */
+export function UnitRow({
+  unit,
+  actions,
+  foundConcept,
+}: {
+  unit: Unit;
+  actions: UnitActions;
+  foundConcept: string | null;
+}) {
+  return (
+    <article
+      className="learning-row search-row"
+      data-state={unitProgress(unit)}
+    >
+      <Details
+        unit={unit}
+        actions={actions}
+        compact
+        foundConcept={foundConcept}
+      />
+    </article>
+  );
+}
+
+/**
+ * The path (plan #56 decision 6, "A1+A2 주안"): every unit is one real button
+ * (dot + name + stage word); one soft band runs through the dots and deepens
+ * around the selected unit. `layoutPath` measures and places it.
+ */
+function PathPlot({
+  units,
+  grade,
+  selectedId,
+  onSelect,
+  nodeRefs,
+  phone,
+}: {
+  units: Unit[];
+  grade: string;
+  selectedId: number | null;
+  onSelect: (unit: Unit, node: HTMLButtonElement) => void;
+  nodeRefs: RefObject<Map<number, HTMLButtonElement>>;
+  phone: boolean;
+}) {
+  const plotRef = useRef<HTMLDivElement>(null);
+  const id = useId().replace(/[^a-zA-Z0-9_-]/g, "");
+  useLayoutEffect(() => {
+    const plot = plotRef.current;
+    if (!plot) return;
+    let width = 0;
+    const run = () => {
+      width = plot.clientWidth;
+      layoutPath(plot);
+    };
+    run();
+    let active = true;
+    void document.fonts?.ready.then(() => {
+      if (active) run();
+    });
+    if (typeof ResizeObserver === "undefined")
+      return () => {
+        active = false;
+      };
+    // The plot's own height is set by the layout, so only width changes
+    // (rotation, sidebar breakpoint) lay it out again.
+    const observer = new ResizeObserver(() => {
+      if (plot.clientWidth !== width) run();
+    });
+    observer.observe(plot);
+    return () => {
+      active = false;
+      observer.disconnect();
+    };
+  }, [units]);
+  useLayoutEffect(() => {
+    if (plotRef.current) layoutPath(plotRef.current);
+  }, [selectedId]);
+  return (
+    <section className="path-card" aria-labelledby={`${id}-title`}>
+      <h2 className="path-title" id={`${id}-title`}>
+        {grade} 단원
+      </h2>
+      <div className="path-plot" ref={plotRef}>
+        <svg aria-hidden="true" focusable="false">
+          <defs>
+            <linearGradient
+              id={`${id}-fade-g`}
+              className="path-fade-g"
+              gradientUnits="userSpaceOnUse"
+              x1="0"
+              x2="0"
+            >
+              <stop offset="0" stopColor="#fff" stopOpacity="0" />
+              <stop className="path-f1" offset="0.06" stopColor="#fff" />
+              <stop className="path-f2" offset="0.94" stopColor="#fff" />
+              <stop offset="1" stopColor="#fff" stopOpacity="0" />
+            </linearGradient>
+            <mask id={`${id}-fade`} maskUnits="userSpaceOnUse">
+              <rect className="path-fade-r" fill={`url(#${id}-fade-g)`} />
+            </mask>
+            <radialGradient id={`${id}-glow-g`}>
+              <stop offset="0" stopColor="#fff" />
+              <stop offset="0.45" stopColor="#fff" stopOpacity="0.85" />
+              <stop offset="1" stopColor="#fff" stopOpacity="0" />
+            </radialGradient>
+            <mask id={`${id}-glow`} maskUnits="userSpaceOnUse">
+              <circle className="path-glow" r="0" fill={`url(#${id}-glow-g)`} />
+            </mask>
+          </defs>
+          <g mask={`url(#${id}-fade)`}>
+            <path className="path-band" d="" />
+            <path className="path-hi" d="" mask={`url(#${id}-glow)`} />
+          </g>
+        </svg>
+        <ol className="path-list">
+          {units.map((unit) => {
+            const state = unitProgress(unit);
+            return (
+              <li
+                key={unit.id}
+                className="learning-row path-row"
+                data-state={state}
+              >
+                <button
+                  ref={(node) => {
+                    if (node) nodeRefs.current.set(unit.id, node);
+                    else nodeRefs.current.delete(unit.id);
+                  }}
+                  type="button"
+                  className="path-node"
+                  data-state={state}
+                  aria-label={`${unit.number}. ${unit.name}, ${progressLabels[state]}`}
+                  aria-current={selectedId === unit.id ? "true" : undefined}
+                  aria-controls={phone ? undefined : "unit-details"}
+                  disabled={state === "unavailable"}
+                  onClick={(event) => onSelect(unit, event.currentTarget)}
+                >
+                  <span className="path-dot" aria-hidden="true">
+                    <DotMark state={state} number={unit.number} />
+                  </span>
+                  <span className="path-text" aria-hidden="true">
+                    <span className="path-name">
+                      {unit.number}. {unit.name}
+                    </span>
+                    <span className="path-state">{progressLabels[state]}</span>
+                  </span>
+                </button>
+              </li>
+            );
+          })}
+        </ol>
+      </div>
+    </section>
+  );
+}
+
+/**
+ * Phone details (F14): Astryx BottomSheet, a real modal: scrim, focus kept
+ * inside, Escape, a tap outside or the close button closes it, and focus
+ * returns to the unit that opened it.
+ */
+export function UnitSheet({
+  unit,
+  onClose,
+  returnRef,
+  children,
+}: {
+  unit: Unit | null;
+  onClose: () => void;
+  returnRef?: RefObject<HTMLElement | null>;
+  children: ReactNode;
+}) {
+  return (
+    <BottomSheet
+      isOpen={!!unit}
+      onOpenChange={(open) => {
+        if (!open) onClose();
+      }}
+      finalFocusRef={returnRef}
+      label={unit ? `${unit.number}. ${unit.name}` : "단원 내용"}
+      height="hug"
+    >
+      {unit && (
+        <section
+          id="unit-details"
+          aria-label="단원 내용"
+          className="unit-sheet"
+        >
+          <button
+            type="button"
+            className="sheet-close"
+            aria-label="닫기"
+            onClick={onClose}
+          >
+            <Icon size={22}>
+              <path d="M6 6l12 12M18 6 6 18" />
+            </Icon>
+          </button>
+          {children}
+        </section>
+      )}
+    </BottomSheet>
+  );
+}
+
+export default function LearningMap(props: MapProps) {
+  const phone = useIsPhone();
+  // Desktop opens on the unit being solved (decision 5); phones start with
+  // the sheet closed. The map mounts in the browser after the units load.
+  const [selectedId, setSelectedId] = useState<number | null>(() =>
+    isPhoneNow()
+      ? null
+      : (props.units.find((unit) => unit.in_progress_diagnosis_id)?.id ?? null),
+  );
   const nodeRefs = useRef(new Map<number, HTMLButtonElement>());
   const headingRef = useRef<HTMLHeadingElement>(null);
+  const returnRef = useRef<HTMLElement | null>(null);
   const panelRef = useRef<HTMLElement>(null);
-  const listRef = useRef<HTMLDivElement>(null);
+  const [focusPanel, setFocusPanel] = useState(0);
   const selected = props.units.find((unit) => unit.id === selectedId);
   useEffect(() => {
-    if (
-      selectedId !== null &&
-      window.matchMedia?.("(max-width: 899px)").matches
-    )
-      headingRef.current?.focus();
-  }, [selectedId]);
-  useEffect(() => {
-    const panel = panelRef.current;
-    const list = listRef.current;
-    if (!panel || !list || !selected || typeof ResizeObserver === "undefined")
-      return;
-    const update = () =>
-      list.style.setProperty(
-        "--sheet-height",
-        `${panel.getBoundingClientRect().height}px`,
-      );
-    const observer = new ResizeObserver(update);
-    observer.observe(panel);
-    update();
-    return () => {
-      observer.disconnect();
-      list.style.removeProperty("--sheet-height");
-    };
-  }, [selected]);
+    // After a click, move focus to the panel title (F19) or the sheet title.
+    // A frame later, so the sheet's own open focus does not override it.
+    if (!focusPanel) return;
+    const frame = requestAnimationFrame(() =>
+      headingRef.current?.focus({ preventScroll: true }),
+    );
+    return () => cancelAnimationFrame(frame);
+  }, [focusPanel]);
+  function select(unit: Unit, node: HTMLButtonElement) {
+    returnRef.current = node;
+    setSelectedId(unit.id);
+    setFocusPanel((count) => count + 1);
+  }
   function close() {
     const id = selectedId;
     setSelectedId(null);
     if (id !== null) nodeRefs.current.get(id)?.focus();
   }
-  if (props.search)
-    return (
-      <>
-        <h3>{props.grade}</h3>
-        {props.units.map((unit) => (
-          <article
-            key={unit.id}
-            className="learning-row"
-            data-state={unitProgress(unit)}
-          >
-            <div className="learning-list-details">
-              <Details unit={unit} props={props} />
-            </div>
-          </article>
-        ))}
-      </>
-    );
+  const details = selected && (
+    <Details unit={selected} actions={props} headingRef={headingRef} />
+  );
   return (
-    <VStack gap={4}>
-      <Card>
-        <div className="path-summary">
-          <Summary
-            units={props.allUnits}
-            grade={props.grade}
-            quota={props.quota}
-          />
-        </div>
-      </Card>
-      <div
-        className="path-layout"
-        onKeyDown={(event) => {
-          // An open menu (MoreMenu uses the native popover, which handles
-          // Escape without preventDefault) gets Escape first.
-          const menuOpen =
-            panelRef.current?.querySelector('[aria-expanded="true"]') ??
-            (event.target instanceof Element &&
-              event.target.closest('[role="menu"]'));
-          if (
-            event.key === "Escape" &&
-            !event.defaultPrevented &&
-            !menuOpen &&
-            selected
-          ) {
-            event.stopPropagation();
-            close();
-          }
-        }}
-      >
-        <div className="path-card">
-          <div className="path-legend" aria-label="학습 상태 범례">
-            {(
-              [
-                "conquered",
-                "in_progress",
-                "half",
-                "retry",
-                "not_started",
-              ] as const
-            ).map((state) => (
-              <span key={state}>
-                <i className={`legend-node legend-${state}`}>
-                  {state === "not_started" ? "1" : <StateIcon state={state} />}
-                </i>
-                {progressLabels[state]}
-              </span>
-            ))}
-          </div>
-          <div
-            className={`path-list${selected ? " has-selection" : ""}`}
-            ref={listRef}
-          >
-            {props.units.map((unit, index) => {
-              const state = unitProgress(unit);
-              return (
-                <article
-                  key={unit.id}
-                  className="learning-row path-row"
-                  data-state={state}
-                >
-                  <div className="path-node-wrap">
-                    {index < props.units.length - 1 && (
-                      <svg
-                        className={`path-connector${unit.latest_result && props.units[index + 1].latest_result ? " is-complete" : ""}`}
-                        aria-hidden="true"
-                        viewBox="0 0 96 112"
-                      >
-                        <path
-                          className="connector-desktop"
-                          d={`M0 0 C 0 56 ${index % 2 === 0 ? 48 : -48} 56 ${index % 2 === 0 ? 48 : -48} 112`}
-                        />
-                        <path
-                          className="connector-mobile"
-                          d={`M0 0 C 0 56 ${index % 2 === 0 ? 28 : -28} 56 ${index % 2 === 0 ? 28 : -28} 112`}
-                        />
-                      </svg>
-                    )}
-                    <button
-                      ref={(node) => {
-                        if (node) nodeRefs.current.set(unit.id, node);
-                        else nodeRefs.current.delete(unit.id);
-                      }}
-                      type="button"
-                      className="path-node"
-                      data-state={state}
-                      aria-label={`${unit.number}. ${unit.name}, ${progressLabels[state]}`}
-                      aria-current={selectedId === unit.id ? "true" : undefined}
-                      aria-controls="unit-details"
-                      onClick={() => setSelectedId(unit.id)}
-                    >
-                      {state === "not_started" || state === "unavailable" ? (
-                        unit.number
-                      ) : (
-                        <StateIcon state={state} />
-                      )}
-                      <span className="path-name" aria-hidden="true">
-                        {unit.number}. {unit.name}
-                      </span>
-                    </button>
-                  </div>
-                </article>
-              );
-            })}
-          </div>
-        </div>
+    <div
+      className="path-layout"
+      onKeyDown={(event) => {
+        // Desktop panel: Escape closes it unless a menu (MoreMenu uses the
+        // native popover, which handles Escape without preventDefault) is
+        // open. The phone sheet handles its own Escape.
+        if (phone || event.key !== "Escape" || event.defaultPrevented) return;
+        const menuOpen =
+          panelRef.current?.querySelector('[aria-expanded="true"]') ??
+          (event.target instanceof Element &&
+            event.target.closest('[role="menu"]'));
+        if (!menuOpen && selected) {
+          event.stopPropagation();
+          close();
+        }
+      }}
+    >
+      <PathPlot
+        units={props.units}
+        grade={props.grade}
+        selectedId={selectedId}
+        onSelect={select}
+        nodeRefs={nodeRefs}
+        phone={phone}
+      />
+      {phone ? (
+        <UnitSheet
+          unit={selected ?? null}
+          onClose={() => setSelectedId(null)}
+          returnRef={returnRef}
+        >
+          {details}
+        </UnitSheet>
+      ) : (
         <section
           id="unit-details"
           aria-label="단원 내용"
           ref={panelRef}
           className={`path-panel${selected ? " is-open" : ""}`}
         >
-          {selected ? (
-            <>
-              <button
-                type="button"
-                className="path-close"
-                aria-label="닫기"
-                onClick={close}
-              >
-                ×
-              </button>
-              <Details unit={selected} props={props} headingRef={headingRef} />
-            </>
-          ) : (
+          {details || (
             <p className="path-placeholder">
               단원을 누르면 내용이 여기에 보여요
             </p>
           )}
         </section>
-      </div>
-    </VStack>
+      )}
+    </div>
   );
 }

@@ -35,6 +35,7 @@ import ReportView from "./report-view";
 import SolveHeader from "./solve-header";
 import { ChoiceNumber } from "@/components/choice-number";
 import ReportButton from "@/components/report-button";
+import { quotaName } from "@/lib/stage-names";
 
 type SaveState = "idle" | "saving" | "saved" | "error";
 const initialAnswer = (item: Item): AnswerInput =>
@@ -598,7 +599,7 @@ export default function DiagnosisView({ id }: { id: string }) {
                       <Text as="p">
                         {quota.remaining === 0
                           ? quotaMessage(quota.limit ?? 3)
-                          : `제출하면 오늘 남은 채점이 1번 줄어요 (남은 횟수 ${quota.remaining})`}
+                          : `제출하면 오늘 남은 ${quotaName}가 1번 줄어요 (남은 횟수 ${quota.remaining})`}
                       </Text>
                     )}
                   </LayoutContent>

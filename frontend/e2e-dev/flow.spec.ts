@@ -29,7 +29,8 @@ async function start(page: Page) {
   await noHorizontalOverflow(page);
   await expect(card.locator(".learning-state")).toBeVisible();
   await expect(
-    card.locator(".learning-actions > .astryx-button"),
+    // The main action comes first; "결과 보기" and ⋯ follow it (plan #56).
+    card.locator(".learning-actions > .astryx-button").first(),
   ).toBeVisible();
   if (await card.getByRole("link", { name: "이어서 풀기" }).isVisible()) {
     const more = card.getByRole("button", { name: `${unitName} 더보기` });
@@ -46,9 +47,10 @@ async function start(page: Page) {
   }
   const response = await waiting;
   if (response.status() === 409) {
-    const dialog = page.getByRole("dialog", { name: "진행 중인 진단" });
-    await expect(dialog).toBeInViewport();
-    await dialog.getByRole("button", { name: "새로 시작하기" }).click();
+    // A region inside the unit details, not a dialog (plan #56 F21).
+    const conflict = page.getByRole("region", { name: "진행 중인 진단" });
+    await expect(conflict).toBeInViewport();
+    await conflict.getByRole("button", { name: "새로 시작하기" }).click();
   } else expect(response.status()).toBe(201);
   await expect(page).toHaveURL(/\/diagnoses\/[0-9a-f-]+$/);
   await expect(page.locator(".question")).toBeVisible();

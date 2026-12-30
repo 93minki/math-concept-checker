@@ -12,11 +12,14 @@ import { PrivacyConsentContent } from "@/app/privacy-consent";
 import { createClient } from "@/lib/supabase/client";
 import { deleteAccount } from "@/lib/diagnosis-api";
 import { useHydrated } from "@/lib/use-hydrated";
+import { useSignOut } from "@/lib/use-sign-out";
+import { LogoutIcon } from "@/components/nav-icons";
 
 type AccountInfo = { email: string; createdAt: string; kakao: boolean };
 export default function AccountPage() {
   const router = useRouter();
   const hydrated = useHydrated();
+  const signOut = useSignOut();
   const [info, setInfo] = useState<AccountInfo | null>(null);
   const [loadError, setLoadError] = useState(false);
   const [terms, setTerms] = useState(false);
@@ -188,6 +191,20 @@ export default function AccountPage() {
               {message && <p role="status">{message}</p>}
             </section>
           )}
+          {/* Phones have no sign-out in the tab bar (plan #56 decision 2);
+              it lives here, away from the menu. */}
+          <section className="stack">
+            <h2>로그아웃</h2>
+            <Button
+              label="로그아웃"
+              variant="secondary"
+              size="lg"
+              icon={<LogoutIcon />}
+              isDisabled={signOut.busy}
+              onClick={() => void signOut.signOut()}
+            />
+            {signOut.error && <p role="alert">{signOut.error}</p>}
+          </section>
           <section className="stack">
             <h2>회원 탈퇴</h2>
             <Button

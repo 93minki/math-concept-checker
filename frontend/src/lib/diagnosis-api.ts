@@ -2,6 +2,7 @@ import type { Figure } from "@/lib/figures";
 
 import { publicEnv } from "@/lib/env";
 import { createClient } from "@/lib/supabase/client";
+import { quotaName } from "./stage-names";
 
 export type Unit = {
   id: number;
@@ -135,7 +136,7 @@ export const stopStage2 = (id: string) =>
     { method: "POST" },
   );
 export const quotaMessage = (limit: number) =>
-  `오늘 채점 ${limit}번을 모두 썼어요. 지금 풀어 두면 내일 0시부터 제출할 수 있어요.`;
+  `오늘 ${quotaName} ${limit}번을 모두 썼어요. 지금 풀어 두면 내일 0시부터 제출할 수 있어요.`;
 export function isDailyLimit(error: unknown): error is ApiError {
   return (
     error instanceof ApiError &&

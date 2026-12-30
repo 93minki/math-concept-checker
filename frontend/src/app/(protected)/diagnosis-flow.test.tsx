@@ -91,47 +91,84 @@ test("단원을 불러올 때 상태 화면은 학년 탭 뒤에 있다", () => 
 test("학년 탭과 검색 및 진행 상태", async () => {
   mocks.getUnits.mockResolvedValue(threeGrades);
   render(<UnitSelection />);
-  fireEvent.click(
-    await screen.findByRole("button", { name: "1. 문자와 식, 진행 중" }),
-  );
   expect(
-    within(screen.getByRole("region", { name: "단원 내용" })).getByText(
-      "진행 중",
-    ),
+    screen.getByRole("heading", { level: 1, name: "진단할 단원을 골라요" }),
   ).toBeTruthy();
-  expect(screen.getByRole("link", { name: "이어서 풀기" })).toBeTruthy();
+  // Desktop opens the unit in progress right away (decision 5).
+  const panel = await screen.findByRole("region", { name: "단원 내용" });
+  expect(
+    within(panel).getByRole("heading", { name: "1. 문자와 식" }),
+  ).toBeTruthy();
+  expect(within(panel).getByText("진행 중")).toBeTruthy();
+  expect(within(panel).getByRole("link", { name: "이어서 풀기" })).toBeTruthy();
   expect(screen.getAllByRole("tab")).toHaveLength(3);
-  // Each grade tab shows its progress; the name stays the grade alone.
+  // The grade tabs carry the grade alone; no "N/M" count (decision 5).
   for (const tab of screen.getAllByRole("tab"))
-    expect(tab.querySelector(".grade-tab-count")?.textContent).toMatch(
-      /^\d+\/\d+ 정복$/,
-    );
-  expect(document.querySelector(".grade-chip")).toBeNull();
+    expect(tab.textContent).not.toMatch(/\d+\/\d+|정복/);
+  expect(document.querySelector(".grade-tab-count")).toBeNull();
   expect(screen.getByText("동아출판 기준")).toBeTruthy();
-  expect(screen.queryByRole("heading", { name: "2. 도형" })).toBeNull();
-  fireEvent.click(screen.getByRole("tab", { name: "중2" }));
-  fireEvent.click(screen.getByRole("button", { name: "2. 도형, 준비 중" }));
-  expect(screen.getByRole("heading", { name: "2. 도형" })).toBeTruthy();
+  fireEvent.click(screen.getByRole("tab", { name: "중3" }));
+  fireEvent.click(
+    screen.getByRole("button", { name: "2. 도형과 식, 시작 전" }),
+  );
+  expect(screen.getByRole("heading", { name: "2. 도형과 식" })).toBeTruthy();
   expect(screen.queryByRole("heading", { name: "1. 문자와 식" })).toBeNull();
   fireEvent.change(screen.getByLabelText("단원 검색"), {
     target: { value: "식" },
   });
   expect(screen.getByRole("heading", { name: "1. 문자와 식" })).toBeTruthy();
   expect(screen.getByRole("heading", { name: "2. 도형과 식" })).toBeTruthy();
-  // One results card: count, grade subheadings, no chips, no tab selected.
+  // One results card: count, grade subheadings, no path, no tab selected.
   const results = screen.getByRole("region", { name: "검색 결과" });
   expect(results.querySelector(".path-node")).toBeNull();
   expect(results.textContent).toContain("검색 결과 2개");
   expect(
     [...results.querySelectorAll("h3")].map((node) => node.textContent),
   ).toEqual(["중1", "중3"]);
-  expect(document.querySelector(".grade-chip")).toBeNull();
   expect(
     screen
       .getAllByRole("tab")
       .every((tab) => tab.getAttribute("aria-selected") === "false"),
   ).toBe(true);
   expect(results.querySelector('[role="tabpanel"]')).toBeNull();
+});
+test("검색 중 학년 탭은 결과를 그 학년으로 거르고 지우면 돌아온다", async () => {
+  mocks.getUnits.mockResolvedValue(threeGrades);
+  render(<UnitSelection />);
+  await screen.findByRole("region", { name: "단원 내용" });
+  const input = screen.getByLabelText("단원 검색");
+  fireEvent.change(input, { target: { value: "식" } });
+  fireEvent.click(screen.getByRole("tab", { name: "중3" }));
+  const results = screen.getByRole("region", { name: "검색 결과" });
+  expect(results.textContent).toContain("검색 결과 1개 · 중3");
+  expect(
+    screen.getByRole("tab", { name: "중3" }).getAttribute("aria-selected"),
+  ).toBe("true");
+  expect(screen.queryByRole("heading", { name: "1. 문자와 식" })).toBeNull();
+  fireEvent.click(
+    within(results).getByRole("button", { name: "모든 학년 결과 보기" }),
+  );
+  expect(
+    screen.getByRole("region", { name: "검색 결과" }).textContent,
+  ).toContain("검색 결과 2개");
+  // The clear button empties the field; the map comes back on the last grade.
+  fireEvent.click(screen.getByRole("button", { name: "단원 검색 지우기" }));
+  expect((input as HTMLInputElement).value).toBe("");
+  expect(screen.queryByRole("region", { name: "검색 결과" })).toBeNull();
+  expect(
+    screen.getByRole("tab", { name: "중3" }).getAttribute("aria-selected"),
+  ).toBe("true");
+});
+test("개념 이름으로 찾으면 찾은 개념을 결과 줄에 보인다", async () => {
+  mocks.getUnits.mockResolvedValue(threeGrades);
+  render(<UnitSelection />);
+  await screen.findByRole("region", { name: "단원 내용" });
+  fireEvent.change(screen.getByLabelText("단원 검색"), {
+    target: { value: "식의 값" },
+  });
+  const results = screen.getByRole("region", { name: "검색 결과" });
+  expect(results.textContent).toContain("검색 결과 1개");
+  expect(within(results).getByText("개념 “식의 값”에서 찾았어요")).toBeTruthy();
 });
 test("학년 탭은 단원 영역을 가리키고 패널 경고를 내지 않는다", async () => {
   const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
@@ -230,15 +267,15 @@ afterEach(() => {
 });
 test("학년과 상태를 표시하고 별칭으로 검색한다", async () => {
   render(<UnitSelection />);
-  fireEvent.click(
-    await screen.findByRole("button", { name: "1. 문자와 식, 진행 중" }),
-  );
-  expect(screen.getByText("동아출판 기준")).toBeTruthy();
-  expect(screen.getByText("이 단원은 일부 내용만 진단해요")).toBeTruthy();
+  const panel = await screen.findByRole("region", { name: "단원 내용" });
+  expect(within(panel).getByText("동아출판 기준")).toBeTruthy();
+  expect(
+    within(panel).getByText("이 단원은 일부 내용만 진단해요"),
+  ).toBeTruthy();
   fireEvent.click(screen.getByRole("tab", { name: "중2" }));
-  fireEvent.click(screen.getByRole("button", { name: "2. 도형, 준비 중" }));
-  const unavailable = screen.getByRole("button", { name: "준비 중" });
-  expect(unavailable.getAttribute("aria-disabled")).toBe("true");
+  // Units not ready yet cannot be opened or started.
+  const unavailable = screen.getByRole("button", { name: "2. 도형, 준비 중" });
+  expect(unavailable).toHaveProperty("disabled", true);
   fireEvent.click(unavailable);
   expect(mocks.startDiagnosis).not.toHaveBeenCalled();
   fireEvent.click(screen.getByRole("tab", { name: "중1" }));
@@ -246,11 +283,14 @@ test("학년과 상태를 표시하고 별칭으로 검색한다", async () => {
     screen.getByRole("button", { name: "1. 문자와 식, 진행 중" }),
   );
   expect(
-    screen.getByRole("link", { name: "이어서 풀기" }).getAttribute("href"),
+    within(screen.getByRole("region", { name: "단원 내용" }))
+      .getByRole("link", { name: "이어서 풀기" })
+      .getAttribute("href"),
   ).toBe("/diagnoses/old");
   fireEvent.change(screen.getByLabelText("단원 검색"), {
     target: { value: "문자식" },
   });
+  expect(screen.getByRole("heading", { name: "1. 문자와 식" })).toBeTruthy();
   expect(screen.queryByRole("heading", { name: "2. 도형" })).toBeNull();
 });
 test("진행 중 충돌이면 계속 또는 새로 시작을 고른다", async () => {
@@ -265,13 +305,13 @@ test("진행 중 충돌이면 계속 또는 새로 시작을 고른다", async (
   );
   fireEvent.click(screen.getByRole("button", { name: "문자와 식 더보기" }));
   fireEvent.click(screen.getByRole("menuitem", { name: "새로 시작하기" }));
-  const dialog = await screen.findByRole("dialog");
+  // A plain region inside the panel, not a dialog (F21), and focused.
+  const dialog = await screen.findByRole("region", { name: "진행 중인 진단" });
+  expect(screen.queryByRole("dialog")).toBeNull();
   expect(
-    screen
-      .getByRole("heading", { name: "1. 문자와 식" })
-      .closest("section")
-      ?.contains(dialog),
+    screen.getByRole("region", { name: "단원 내용" }).contains(dialog),
   ).toBe(true);
+  expect(document.activeElement).toBe(dialog);
   fireEvent.click(
     within(dialog).getByRole("button", { name: "새로 시작하기" }),
   );
@@ -871,10 +911,17 @@ test("한도를 쓴 날 단원 시작 전에 안내하고 계속 시작할 수 �
     await screen.findByRole("button", { name: "1. 문자와 식, 시작 전" }),
   );
   fireEvent.click(screen.getByRole("button", { name: "진단 시작하기" }));
-  const dialog = screen.getByRole("dialog", { name: "오늘 남은 횟수" });
-  expect(within(dialog).getByText(/오늘 채점 3번을 모두 썼어요/)).toBeTruthy();
+  const dialog = screen.getByRole("dialog", {
+    name: "오늘 개념 체크를 다 썼어요",
+  });
+  expect(
+    within(dialog).getByText(/오늘 개념 체크 3번을 모두 썼어요/),
+  ).toBeTruthy();
+  expect(within(dialog).getByRole("button", { name: "취소" })).toBeTruthy();
   expect(mocks.startDiagnosis).not.toHaveBeenCalled();
-  fireEvent.click(within(dialog).getByRole("button", { name: "계속 시작" }));
+  fireEvent.click(
+    within(dialog).getByRole("button", { name: "그래도 풀어 두기" }),
+  );
   await waitFor(() =>
     expect(mocks.startDiagnosis).toHaveBeenCalledWith(1, false),
   );
@@ -899,7 +946,9 @@ test("1단계 제출 안내에 남은 횟수를 표시하고 0이면 제출을 �
   });
   render(<DiagnosisView id="d" />);
   const dialog = await openSubmission();
-  expect(within(dialog).getByText(/오늘 채점 3번을 모두 썼어요/)).toBeTruthy();
+  expect(
+    within(dialog).getByText(/오늘 개념 체크 3번을 모두 썼어요/),
+  ).toBeTruthy();
   expect(
     within(dialog)
       .getByRole("button", { name: "제출할게요" })
@@ -930,7 +979,7 @@ test("1단계 제출 확인에 남은 횟수를 보이고 서버 429에도 답�
   await waitFor(() =>
     expect(
       screen
-        .getAllByText(/오늘 채점 3번을 모두 썼어요/)
+        .getAllByText(/오늘 개념 체크 3번을 모두 썼어요/)
         .some((node) => node.closest('[role="alert"]')),
     ).toBe(true),
   );
@@ -963,4 +1012,133 @@ test("2단계에서 확인 후 직접 끝내고 리포트로 이동한다", asyn
   fireEvent.click(within(dialog).getByRole("button", { name: "리포트 보기" }));
   await waitFor(() => expect(mocks.stopStage2).toHaveBeenCalledWith("d"));
   expect(await screen.findByText("직접 끝냄 · 리포트를 확인해요")).toBeTruthy();
+});
+
+test("처음 학년은 진행 중인 학년, 없으면 이 기기에서 마지막에 본 학년이다", async () => {
+  localStorage.setItem("home-grade", "중2");
+  try {
+    mocks.getUnits.mockResolvedValue(threeGrades);
+    const { unmount } = render(<UnitSelection />);
+    // 중1 has a diagnosis in progress, so it wins over the stored 중2.
+    await screen.findByRole("region", { name: "단원 내용" });
+    expect(
+      screen.getByRole("tab", { name: "중1" }).getAttribute("aria-selected"),
+    ).toBe("true");
+    unmount();
+    mocks.getUnits.mockResolvedValue(
+      threeGrades.map((unit) => ({ ...unit, in_progress_diagnosis_id: null })),
+    );
+    render(<UnitSelection />);
+    await screen.findByRole("button", { name: "2. 도형, 준비 중" });
+    expect(
+      screen.getByRole("tab", { name: "중2" }).getAttribute("aria-selected"),
+    ).toBe("true");
+    fireEvent.click(screen.getByRole("tab", { name: "중3" }));
+    expect(localStorage.getItem("home-grade")).toBe("중3");
+  } finally {
+    localStorage.removeItem("home-grade");
+  }
+});
+test("저장소를 쓸 수 없어도 중1로 연다", async () => {
+  const getItem = vi
+    .spyOn(Storage.prototype, "getItem")
+    .mockImplementation(() => {
+      throw new Error("blocked");
+    });
+  try {
+    mocks.getUnits.mockResolvedValue(
+      threeGrades.map((unit) => ({ ...unit, in_progress_diagnosis_id: null })),
+    );
+    render(<UnitSelection />);
+    await screen.findByRole("button", { name: "1. 문자와 식, 시작 전" });
+    expect(
+      screen.getByRole("tab", { name: "중1" }).getAttribute("aria-selected"),
+    ).toBe("true");
+  } finally {
+    getItem.mockRestore();
+  }
+});
+test("시작이 실패하면 버튼 위에 오류를 띄우고 포커스를 옮기며 누른 버튼만 기다린다", async () => {
+  let fail: (error: unknown) => void = () => {};
+  mocks.startDiagnosis.mockReturnValue(
+    new Promise((_, reject) => {
+      fail = reject;
+    }),
+  );
+  mocks.getUnits.mockResolvedValue([
+    { ...units[0], in_progress_diagnosis_id: null },
+  ]);
+  render(<UnitSelection />);
+  fireEvent.click(
+    await screen.findByRole("button", { name: "1. 문자와 식, 시작 전" }),
+  );
+  fireEvent.click(screen.getByRole("button", { name: "진단 시작하기" }));
+  expect(
+    screen
+      .getByRole("button", { name: "시작하는 중…" })
+      .getAttribute("aria-busy"),
+  ).toBe("true");
+  await act(async () => fail(new ApiError(500)));
+  const panel = screen.getByRole("region", { name: "단원 내용" });
+  const alert = within(panel).getByRole("alert");
+  expect(alert.textContent).toContain("진단을 시작하지 못했어요");
+  const button = within(panel).getByRole("button", { name: "진단 시작하기" });
+  expect(
+    alert.compareDocumentPosition(button) & Node.DOCUMENT_POSITION_FOLLOWING,
+  ).toBeTruthy();
+  await waitFor(() => expect(document.activeElement).toBe(alert));
+});
+test("단원을 못 불러오면 개념이와 다시 시도를 보이고 횟수 오류와 섞지 않는다", async () => {
+  mocks.getUnits
+    .mockRejectedValueOnce(new ApiError(500))
+    .mockResolvedValueOnce(units);
+  mocks.getQuota.mockRejectedValue(new ApiError(500));
+  render(<UnitSelection />);
+  expect(await screen.findByText("단원을 불러오지 못했어요")).toBeTruthy();
+  expect(document.querySelector(".status-screen .mascot")).not.toBeNull();
+  expect(
+    screen.queryByText(/남은 개념 체크 수를 불러오지 못했어요/),
+  ).toBeNull();
+  fireEvent.click(screen.getByRole("button", { name: "다시 시도" }));
+  await screen.findByRole("region", { name: "단원 내용" });
+  expect(screen.queryByText("단원을 불러오지 못했어요")).toBeNull();
+  // The quota error stays its own short line in the summary.
+  expect(
+    within(screen.getByRole("region", { name: "중1 진도" })).getByText(
+      /남은 개념 체크 수를 불러오지 못했어요/,
+    ),
+  ).toBeTruthy();
+});
+test("기록이 없는 학생에게만 첫 안내를 제목 아래·검색창 위에 보인다", async () => {
+  mocks.getUnits.mockResolvedValue(
+    units.map((unit) => ({ ...unit, in_progress_diagnosis_id: null })),
+  );
+  const { unmount } = render(<UnitSelection />);
+  const welcome = await screen.findByRole("region", { name: "처음 안내" });
+  expect(welcome.querySelector(".mascot")).not.toBeNull();
+  const heading = screen.getByRole("heading", { level: 1 });
+  const search = screen.getByLabelText("단원 검색");
+  expect(
+    heading.compareDocumentPosition(welcome) & Node.DOCUMENT_POSITION_FOLLOWING,
+  ).toBeTruthy();
+  expect(
+    welcome.compareDocumentPosition(search) & Node.DOCUMENT_POSITION_FOLLOWING,
+  ).toBeTruthy();
+  // The mascot never sits inside the path.
+  expect(document.querySelector(".path-card .mascot")).toBeNull();
+  unmount();
+  mocks.getUnits.mockResolvedValue(units);
+  render(<UnitSelection />);
+  await screen.findByRole("region", { name: "단원 내용" });
+  expect(screen.queryByRole("region", { name: "처음 안내" })).toBeNull();
+});
+test("풀던 단원 줄은 진행 중인 진단으로 바로 이어 준다", async () => {
+  render(<UnitSelection />);
+  const band = await screen.findByRole("region", { name: "이어서 풀기" });
+  expect(band.textContent).toContain("풀던 단원: 중1 1. 문자와 식");
+  expect(
+    within(band)
+      .getByRole("link", { name: "이어서 풀기" })
+      .getAttribute("href"),
+  ).toBe("/diagnoses/old");
 });

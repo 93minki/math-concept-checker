@@ -178,6 +178,22 @@ def test_admin_me(client: tuple[TestClient, ec.EllipticCurvePrivateKey]) -> None
     assert tc.get("/admin/me", headers=headers).json() == {"admin": True}
 
 
+def test_my_role(client: tuple[TestClient, ec.EllipticCurvePrivateKey]) -> None:
+    tc, key = client
+    repo = FakeReports()
+    app.dependency_overrides[get_report_repository] = lambda: repo
+    assert tc.get("/me/role").status_code == 401
+    headers = {"Authorization": f"Bearer {token(key)}"}
+    student = tc.get("/me/role", headers=headers)
+    assert student.status_code == 200
+    assert student.json() == {"admin": False}
+    # The role answer never opens the admin APIs to a student.
+    assert tc.get("/admin/me", headers=headers).status_code == 403
+    assert tc.get("/admin/reports", headers=headers).status_code == 403
+    repo.admin = True
+    assert tc.get("/me/role", headers=headers).json() == {"admin": True}
+
+
 def test_admin_workflow(client: tuple[TestClient, ec.EllipticCurvePrivateKey]) -> None:
     tc, key = client
     repo = FakeReports()

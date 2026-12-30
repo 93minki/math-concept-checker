@@ -9,7 +9,7 @@ import {
   type ReactNode,
 } from "react";
 import StatusScreen from "@/components/status-screen";
-import { getAdminMe } from "@/lib/reports-api";
+import { getMyRole } from "@/lib/reports-api";
 
 export type AdminRole = "pending" | "admin" | "student";
 
@@ -34,7 +34,7 @@ export function AdminProvider({ children }: { children: ReactNode }) {
   const [role, setRole] = useState<AdminRole>("pending");
   useEffect(() => {
     let active = true;
-    getAdminMe()
+    getMyRole()
       .then((me) => {
         if (active) setRole(me.admin ? "admin" : "student");
       })

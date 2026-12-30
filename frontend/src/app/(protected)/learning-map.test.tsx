@@ -3,11 +3,12 @@ import {
   fireEvent,
   render,
   screen,
+  waitFor,
   within,
 } from "@testing-library/react";
-import { afterEach, expect, test, vi } from "vitest";
+import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import type { Unit } from "@/lib/diagnosis-api";
-import LearningMap from "./learning-map";
+import LearningMap, { Summary, type UnitActions } from "./learning-map";
 const base: Unit = {
   id: 1,
   grade: "중1",
@@ -25,52 +26,85 @@ const latest = (stage: string | null) => ({
   unit_stage: stage,
   completed_at: "2026-01-01",
 });
-function view(units: Unit[], start = vi.fn()) {
-  return render(
-    <LearningMap
-      units={units}
-      allUnits={units}
-      grade="중1"
-      search={false}
-      busy={false}
-      start={start}
-      conflictNode={() => null}
-    />,
-  );
+function actions(change: Partial<UnitActions> = {}): UnitActions {
+  return {
+    starting: null,
+    startError: null,
+    start: vi.fn(),
+    conflictNode: () => null,
+    ...change,
+  };
+}
+function view(units: Unit[], change: Partial<UnitActions> = {}) {
+  const props = actions(change);
+  const result = render(<LearningMap units={units} grade="중1" {...props} />);
+  return { ...result, props };
 }
 function open(label: string) {
   fireEvent.click(screen.getByRole("button", { name: label }));
   return screen.getByRole("region", { name: "단원 내용" });
 }
-afterEach(cleanup);
-test("학습 상태 범례는 첫 단원 노드보다 앞에 있다", () => {
+/** Pretend the screen is a phone (below 900px). */
+function phone() {
+  vi.stubGlobal(
+    "matchMedia",
+    vi.fn((query: string) => ({
+      matches: query === "(max-width: 899px)",
+      media: query,
+      addEventListener: vi.fn(),
+      removeEventListener: vi.fn(),
+    })),
+  );
+}
+const dialogProto = HTMLDialogElement.prototype;
+const showModal = dialogProto.showModal;
+const close = dialogProto.close;
+beforeEach(() => {
+  dialogProto.showModal = function (this: HTMLDialogElement) {
+    this.open = true;
+  };
+  dialogProto.close = function (this: HTMLDialogElement) {
+    this.open = false;
+  };
+});
+afterEach(() => {
+  dialogProto.showModal = showModal;
+  dialogProto.close = close;
+  vi.unstubAllGlobals();
+  cleanup();
+});
+
+test("범례 없이 점마다 이름과 상태 글자가 함께 있다", () => {
   const { container } = view([base]);
-  const legend = container.querySelector(".path-legend")!;
-  const firstNode = screen.getByRole("button", { name: "1. 단원, 시작 전" });
-  expect(
-    legend.compareDocumentPosition(firstNode) &
-      Node.DOCUMENT_POSITION_FOLLOWING,
-  ).toBeTruthy();
-  for (const name of ["정복", "진행 중", "기본 이해", "다시 도전", "시작 전"])
-    expect(within(legend as HTMLElement).getByText(name)).toBeTruthy();
+  expect(container.querySelector(".path-legend")).toBeNull();
+  const node = screen.getByRole("button", { name: "1. 단원, 시작 전" });
+  expect(node.querySelector(".path-name")?.textContent).toBe("1. 단원");
+  expect(node.querySelector(".path-state")?.textContent).toBe("시작 전");
+  // One band and its deeper copy, drawn behind the nodes and hidden from AT.
+  const svg = container.querySelector(".path-plot > svg");
+  expect(svg?.getAttribute("aria-hidden")).toBe("true");
+  expect(svg?.querySelectorAll(".path-band, .path-hi")).toHaveLength(2);
 });
 test.each([
-  [{ latest_result: latest("깊이 이해") }, "정복", "conquered", "tag"],
-  [{ latest_result: latest("기본 이해") }, "기본 이해", "half", "tag"],
-  [{ latest_result: latest("아직 이해 못 함") }, "다시 도전", "retry", "tag"],
+  [{ latest_result: latest("깊이 이해") }, "깊이 이해", "deep", "tag"],
+  [{ latest_result: latest("기본 이해") }, "기본 이해", "basic", "tag"],
+  [
+    { latest_result: latest("아직 이해 못 함") },
+    "아직 이해 못 함",
+    "not_yet",
+    "tag",
+  ],
   [{ in_progress_diagnosis_id: "active" }, "진행 중", "in_progress", "tag"],
   [{}, "시작 전", "not_started", "plain"],
   [{ latest_result: latest(null) }, "완료", "done_unknown", "tag"],
-  [{ status: "unavailable" }, "준비 중", "unavailable", "plain"],
 ] as const)("단원 상태 %s", (change, label, stateName, shape) => {
   const unit = { ...base, ...change };
   view([unit]);
   const node = screen.getByRole("button", { name: `1. 단원, ${label}` });
   expect(node.getAttribute("data-state")).toBe(stateName);
-  expect(node.querySelector("svg") !== null).toBe(
-    stateName !== "not_started" && stateName !== "unavailable",
+  expect(node.querySelector(".path-dot svg") !== null).toBe(
+    stateName !== "not_started" && stateName !== "basic",
   );
-  expect(node.textContent).not.toMatch(/[⚡🔒]/u);
   const panel = open(`1. 단원, ${label}`);
   const state = panel.querySelector(".learning-state");
   expect(state?.textContent).toContain(label);
@@ -83,23 +117,19 @@ test.each([
       .querySelector(".learning-actions .astryx-button")
       ?.getAttribute("data-variant"),
   ).toBe("primary");
-  if (stateName === "unavailable")
-    expect(
-      within(panel)
-        .getByRole("button", { name: "준비 중" })
-        .getAttribute("aria-disabled"),
-    ).toBe("true");
   if (stateName === "in_progress")
     expect(
       within(panel)
         .getByRole("link", { name: "이어서 풀기" })
         .getAttribute("href"),
     ).toBe("/diagnoses/active");
-  expect(
-    screen
-      .getByRole("progressbar", { name: "중1 정복 진행" })
-      .getAttribute("aria-valuenow"),
-  ).toBe(unit.latest_result?.unit_stage === "깊이 이해" ? "1" : "0");
+});
+test("준비 중 단원은 흐리게 보이고 누를 수 없다", () => {
+  view([{ ...base, status: "unavailable" }]);
+  const node = screen.getByRole("button", { name: "1. 단원, 준비 중" });
+  expect(node).toHaveProperty("disabled", true);
+  fireEvent.click(node);
+  expect(screen.queryByRole("heading", { name: "1. 단원" })).toBeNull();
 });
 test.each([
   [
@@ -111,117 +141,211 @@ test.each([
   [{ latest_result: latest("기본 이해") }, false, true],
   [{}, false, false],
 ] as const)(
-  "더보기 메뉴는 가능한 동작만 제공한다",
-  (change, restart, result) => {
+  "결과 보기는 보조 버튼이고 ⋯에는 새로 시작하기만 있다 %#",
+  (change, resume, result) => {
     const start = vi.fn();
-    view([{ ...base, ...change }], start);
-    const state = restart ? "진행 중" : result ? "기본 이해" : "시작 전";
-    const panel = open(`1. 단원, ${state}`);
+    view([{ ...base, ...change }], { start });
+    const panel = screen.getByRole("region", { name: "단원 내용" });
+    if (!resume)
+      fireEvent.click(screen.getByRole("button", { name: /^1\. 단원, / }));
+    const link = within(panel).queryByRole("link", { name: "결과 보기" });
+    expect(link?.getAttribute("href") ?? null).toBe(
+      result ? "/diagnoses/done" : null,
+    );
+    if (link) expect(link.getAttribute("data-variant")).toBe("secondary");
     const trigger = within(panel).queryByRole("button", {
       name: "단원 더보기",
     });
-    if (!restart && !result) {
-      expect(trigger).toBeNull();
-      return;
-    }
-    fireEvent.click(trigger!);
-    expect(!!screen.queryByRole("menuitem", { name: "새로 시작하기" })).toBe(
-      restart,
-    );
-    expect(!!screen.queryByRole("menuitem", { name: "결과 보기" })).toBe(
-      result,
-    );
-    if (result)
-      expect(
-        screen
-          .getByRole("menuitem", { name: "결과 보기" })
-          .getAttribute("href"),
-      ).toBe("/diagnoses/done");
-    if (restart) {
-      fireEvent.click(screen.getByRole("menuitem", { name: "새로 시작하기" }));
-      expect(start).toHaveBeenCalledTimes(1);
-    }
+    expect(!!trigger).toBe(resume);
+    if (!trigger) return;
+    fireEvent.click(trigger);
+    const items = screen.getAllByRole("menuitem");
+    expect(items.map((item) => item.textContent)).toEqual(["새로 시작하기"]);
+    fireEvent.click(items[0]);
+    expect(start).toHaveBeenCalledWith(expect.objectContaining({ id: 1 }));
   },
 );
-test("더보기 메뉴는 Escape로 닫힌다", () => {
-  view([{ ...base, latest_result: latest("깊이 이해") }]);
-  open("1. 단원, 정복");
-  const trigger = screen.getByRole("button", { name: "단원 더보기" });
-  fireEvent.click(trigger);
-  expect(trigger.getAttribute("aria-expanded")).toBe("true");
-  // In a browser the native popover handles Escape without preventDefault,
-  // so the keydown still bubbles through the panel; while the menu is open
-  // it must not close the unit panel (e2e-dev 2026-11-14).
-  fireEvent.keyDown(screen.getByRole("heading", { name: "1. 단원" }), {
-    key: "Escape",
-  });
-  expect(trigger.getAttribute("aria-expanded")).toBe("false");
-  expect(screen.getByRole("heading", { name: "1. 단원" })).toBeTruthy();
+test("데스크톱은 진행 중인 단원을 처음부터 고른 상태로 연다", () => {
+  view([
+    base,
+    { ...base, id: 2, number: 2, name: "식", in_progress_diagnosis_id: "p" },
+  ]);
+  const panel = screen.getByRole("region", { name: "단원 내용" });
+  expect(within(panel).getByRole("heading", { name: "2. 식" })).toBeTruthy();
   expect(
     screen
-      .getByRole("button", { name: "1. 단원, 정복" })
+      .getByRole("button", { name: "2. 식, 진행 중" })
       .getAttribute("aria-current"),
   ).toBe("true");
 });
-test("초기 안내와 단원 전환, 선택 표시 및 닫기", () => {
-  const { container } = view([base, { ...base, id: 2, number: 2, name: "둘" }]);
-  const first = screen.getByRole("button", { name: "1. 단원, 시작 전" });
-  const second = screen.getByRole("button", { name: "2. 둘, 시작 전" });
-  expect(screen.getByText("단원을 누르면 내용이 여기에 보여요")).toBeTruthy();
-  expect(first.hasAttribute("aria-current")).toBe(false);
-  expect(container.querySelector(".mascot, .path-next")).toBeNull();
-  open("1. 단원, 시작 전");
-  expect(first.getAttribute("aria-current")).toBe("true");
-  const panel = open("2. 둘, 시작 전");
-  expect(first.hasAttribute("aria-current")).toBe(false);
-  expect(second.getAttribute("aria-current")).toBe("true");
-  expect(within(panel).getByRole("heading", { name: "2. 둘" })).toBeTruthy();
-  fireEvent.keyDown(panel, { key: "Escape" });
-  expect(second.hasAttribute("aria-current")).toBe(false);
-  expect(document.activeElement).toBe(second);
-  open("1. 단원, 시작 전");
-  fireEvent.click(screen.getByRole("button", { name: "닫기" }));
-  expect(document.activeElement).toBe(first);
-});
-
-test("모바일 시트는 제목으로 포커스를 옮기고 닫으면 노드로 돌린다", () => {
-  vi.stubGlobal(
-    "matchMedia",
-    vi.fn(() => ({
-      matches: true,
-      addListener: vi.fn(),
-      removeListener: vi.fn(),
-      addEventListener: vi.fn(),
-      removeEventListener: vi.fn(),
-    })),
-  );
-  try {
-    const start = vi.fn();
-    view([base], start);
-    const node = screen.getByRole("button", { name: "1. 단원, 시작 전" });
-    fireEvent.click(node);
-    const panel = screen.getByRole("region", { name: "단원 내용" });
-    expect(document.activeElement).toBe(
-      within(panel).getByRole("heading", { name: "1. 단원" }),
-    );
-    fireEvent.click(
-      within(panel).getByRole("button", { name: "진단 시작하기" }),
-    );
-    expect(start).toHaveBeenCalledWith(base);
-    fireEvent.click(within(panel).getByRole("button", { name: "닫기" }));
-    expect(document.activeElement).toBe(node);
-  } finally {
-    vi.unstubAllGlobals();
-  }
-});
-
-test("이름 칩을 눌러 선택하고 개념 칩을 확인한다", () => {
+test("데스크톱에서 단원을 누르면 패널 제목으로 포커스가 가고 Escape로 돌아온다", async () => {
   view([base]);
   const node = screen.getByRole("button", { name: "1. 단원, 시작 전" });
-  fireEvent.click(node.querySelector(".path-name")!);
-  expect(node.getAttribute("aria-current")).toBe("true");
-  const panel = screen.getByRole("region", { name: "단원 내용" });
-  expect(within(panel).getByText("주요 개념")).toBeTruthy();
-  expect(within(panel).getByText("문자의 뜻")).toBeTruthy();
-  expect(within(panel).getByText("식의 값")).toBeTruthy();
+  node.focus();
+  fireEvent.click(node);
+  const heading = screen.getByRole("heading", { name: "1. 단원" });
+  await waitFor(() => expect(document.activeElement).toBe(heading));
+  fireEvent.keyDown(heading, { key: "Escape" });
+  expect(screen.queryByRole("heading", { name: "1. 단원" })).toBeNull();
+  expect(document.activeElement).toBe(node);
+});
+test("개념은 5개만 보이고 나머지는 더 보기로 연다", () => {
+  const concepts = ["가", "나", "다", "라", "마", "바", "사"];
+  view([{ ...base, concepts }]);
+  const panel = open("1. 단원, 시작 전");
+  const list = within(panel).getByRole("region", { name: "주요 개념" });
+  expect(within(list).getAllByRole("listitem")).toHaveLength(5);
+  const more = within(list).getByRole("button", { name: "2개 더 보기" });
+  expect(more.getAttribute("aria-expanded")).toBe("false");
+  fireEvent.click(more);
+  expect(within(list).getAllByRole("listitem")).toHaveLength(7);
+  expect(
+    within(list)
+      .getByRole("button", { name: "접기" })
+      .getAttribute("aria-expanded"),
+  ).toBe("true");
+});
+test("시작 실패 문장은 시작 버튼 바로 위에 있고 포커스를 받는다", async () => {
+  view([base], { startError: 1 });
+  const panel = open("1. 단원, 시작 전");
+  const alert = within(panel).getByRole("alert");
+  expect(alert.textContent).toContain(
+    "진단을 시작하지 못했어요. 다시 시도해 주세요.",
+  );
+  // The button keeps its own name; the sentence says what to do.
+  const button = within(panel).getByRole("button", { name: "진단 시작하기" });
+  expect(alert.nextElementSibling?.contains(button)).toBe(true);
+  await waitFor(() => expect(document.activeElement).toBe(alert));
+});
+test("누른 단원 버튼만 시작하는 중으로 바뀐다", () => {
+  view([base], { starting: { unitId: 1, restart: false } });
+  const panel = open("1. 단원, 시작 전");
+  const button = within(panel).getByRole("button", { name: "시작하는 중…" });
+  expect(button.getAttribute("aria-busy")).toBe("true");
+  cleanup();
+  view([base], { starting: { unitId: 9, restart: false } });
+  const other = open("1. 단원, 시작 전");
+  const waiting = within(other).getByRole("button", { name: "진단 시작하기" });
+  expect(waiting.getAttribute("aria-disabled")).toBe("true");
+});
+test("폰에서는 단원 시트가 모달로 열리고 바깥을 누르거나 닫기로 닫힌다", async () => {
+  phone();
+  view([base, { ...base, id: 2, number: 2, in_progress_diagnosis_id: "p" }]);
+  // Phones start with the sheet closed even with a unit in progress.
+  expect(screen.queryByRole("dialog")).toBeNull();
+  const node = screen.getByRole("button", { name: "1. 단원, 시작 전" });
+  node.focus();
+  fireEvent.click(node);
+  const sheet = screen.getByRole("dialog", { name: "1. 단원" });
+  expect(sheet.tagName).toBe("DIALOG");
+  expect((sheet as HTMLDialogElement).open).toBe(true);
+  const heading = within(sheet).getByRole("heading", { name: "1. 단원" });
+  await waitFor(() => expect(document.activeElement).toBe(heading));
+  // A tap on the scrim reaches the dialog element itself.
+  fireEvent.click(sheet);
+  await waitFor(() =>
+    expect(
+      screen
+        .getByRole("button", { name: "1. 단원, 시작 전" })
+        .getAttribute("aria-current"),
+    ).toBeNull(),
+  );
+  // Focus goes back to the node that opened the sheet.
+  await waitFor(() => expect(document.activeElement).toBe(node));
+  node.focus();
+  fireEvent.click(node);
+  fireEvent.click(
+    within(screen.getByRole("dialog", { name: "1. 단원" })).getByRole(
+      "button",
+      { name: "닫기" },
+    ),
+  );
+  await waitFor(() => expect(node.getAttribute("aria-current")).toBeNull());
+  await waitFor(() => expect(document.activeElement).toBe(node));
+});
+test("폰 시트는 Escape로 닫힌다", async () => {
+  phone();
+  view([base]);
+  fireEvent.click(screen.getByRole("button", { name: "1. 단원, 시작 전" }));
+  const sheet = screen.getByRole("dialog", { name: "1. 단원" });
+  const heading = within(sheet).getByRole("heading", { name: "1. 단원" });
+  await waitFor(() => expect(document.activeElement).toBe(heading));
+  fireEvent.keyDown(heading, { key: "Escape" });
+  await waitFor(() =>
+    expect(
+      screen
+        .getByRole("button", { name: "1. 단원, 시작 전" })
+        .getAttribute("aria-current"),
+    ).toBeNull(),
+  );
+});
+test("진도 요약은 진단한 단원 수를 한 번 쓰고 단계별 칸과 개수를 보인다", () => {
+  const units: Unit[] = [
+    { ...base, latest_result: latest("깊이 이해") },
+    { ...base, id: 2, latest_result: latest("아직 이해 못 함") },
+    { ...base, id: 3, in_progress_diagnosis_id: "p" },
+    { ...base, id: 4 },
+  ];
+  const { container } = render(
+    <Summary
+      units={units}
+      grade="중1"
+      quota={{
+        limit: 3,
+        used: 2,
+        remaining: 1,
+        unlimited: false,
+        resets_at: null,
+      }}
+    />,
+  );
+  const summary = screen.getByRole("region", { name: "중1 진도" });
+  expect(summary.textContent).toContain("중1 · 4단원 중 2개 진단");
+  expect(summary.textContent).not.toContain("정복");
+  expect(
+    [...container.querySelectorAll(".stage-bar i")].map((cell) =>
+      cell.getAttribute("data-stage"),
+    ),
+  ).toEqual(["deep", "not_yet", null, null]);
+  expect(
+    screen.getByRole("img", {
+      name: "깊이 이해 1단원, 기본 이해 0단원, 아직 이해 못 함 1단원, 진단 안 한 단원 2개",
+    }),
+  ).toBeTruthy();
+  const quota = screen.getByText("오늘 남은 개념 체크 1/3");
+  expect(quota.getAttribute("data-low")).toBe("true");
+});
+test("남은 횟수가 넉넉하면 주의색이 아니고 제외 계정에는 배지가 없다", () => {
+  const { rerender } = render(
+    <Summary
+      units={[base]}
+      grade="중1"
+      quota={{
+        limit: 3,
+        used: 0,
+        remaining: 3,
+        unlimited: false,
+        resets_at: null,
+      }}
+    />,
+  );
+  expect(
+    screen.getByText("오늘 남은 개념 체크 3/3").getAttribute("data-low"),
+  ).toBeNull();
+  // No diagnosis yet: no per-stage counts.
+  expect(document.querySelector(".stage-key")).toBeNull();
+  rerender(
+    <Summary
+      units={[base]}
+      grade="중1"
+      quota={{
+        limit: null,
+        used: null,
+        remaining: null,
+        unlimited: true,
+        resets_at: null,
+      }}
+    />,
+  );
+  expect(screen.queryByText(/오늘 남은 개념 체크/)).toBeNull();
 });

@@ -107,7 +107,9 @@ export const reportQuestion = (
     body: JSON.stringify({ diagnosis_item_id: itemId, kind, description }),
   });
 export const getMyReports = () => request<StudentReport[]>("/question-reports");
-export const getAdminMe = () => request<{ admin: true }>("/admin/me");
+/** 200 for every signed-in user (students get `admin: false`, no 403 in the
+ * console); the admin APIs still check on the server. */
+export const getMyRole = () => request<{ admin: boolean }>("/me/role");
 export const getAdminReports = (status?: ReportStatus) =>
   request<AdminGroup[]>(
     `/admin/reports${status ? `?status=${encodeURIComponent(status)}` : ""}`,

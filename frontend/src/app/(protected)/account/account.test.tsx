@@ -176,3 +176,20 @@ test("약관 대화 상자는 가입 동의와 같은 문구를 보인다", asyn
   ).toBe(text);
   expect(within(dialog).queryByRole("checkbox")).toBeNull();
 });
+
+test("내 정보에서 로그아웃하면 첫 화면으로 간다", async () => {
+  await page();
+  fireEvent.click(screen.getByRole("button", { name: "로그아웃" }));
+  await waitFor(() => expect(mock.signOut).toHaveBeenCalledTimes(1));
+  expect(mock.push).toHaveBeenCalledWith("/");
+  expect(mock.refresh).toHaveBeenCalled();
+});
+test("로그아웃에 실패하면 내 정보에 오류를 보인다", async () => {
+  mock.signOut.mockResolvedValue({ error: new Error("network") });
+  await page();
+  fireEvent.click(screen.getByRole("button", { name: "로그아웃" }));
+  expect((await screen.findByRole("alert")).textContent).toBe(
+    "로그아웃하지 못했어요. 다시 시도해 주세요.",
+  );
+  expect(mock.push).not.toHaveBeenCalled();
+});
