@@ -138,6 +138,42 @@ for (const colorScheme of ["light", "dark"] as const) {
         expect(bar.trackContrast).toBeGreaterThanOrEqual(3);
       }
 
+      // Choice content sits in the middle of its box, and the number sits on
+      // the first text line (user 2026-12-30: both rode high in the box).
+      const choiceOffsets = await page
+        .locator(".landing-problem .choice")
+        .evaluateAll((nodes) =>
+          nodes.map((node) => {
+            const box = node.getBoundingClientRect();
+            const style = getComputedStyle(node);
+            const kids = [...node.children].map((kid) =>
+              kid.getBoundingClientRect(),
+            );
+            const top = Math.min(...kids.map((kid) => kid.top));
+            const bottom = Math.max(...kids.map((kid) => kid.bottom));
+            const inner =
+              box.top +
+              parseFloat(style.borderTopWidth) +
+              box.bottom -
+              parseFloat(style.borderBottomWidth);
+            const number = node
+              .querySelector(".choice-number")!
+              .getBoundingClientRect();
+            const range = document.createRange();
+            range.selectNodeContents(node.querySelector(".problem-text")!);
+            const line = range.getClientRects()[0];
+            return [
+              Math.abs(inner - top - bottom) / 2,
+              Math.abs(number.top + number.bottom - line.top - line.bottom) / 2,
+            ];
+          }),
+        );
+      expect(choiceOffsets).toHaveLength(3);
+      for (const [box, line] of choiceOffsets) {
+        expect(box).toBeLessThanOrEqual(1);
+        expect(line).toBeLessThanOrEqual(1);
+      }
+
       // 8·9·10 drop one line each; at 1280px the last one runs on into ④
       // alone, so ④ draws no line of its own (two lines there looked doubled).
       const drops = await page.locator(".score-missed").evaluateAll((nodes) =>

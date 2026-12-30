@@ -290,7 +290,14 @@ body:has(.landing-shell) {
 }
 
 .landing-problem .choice {
+  flex-wrap: wrap;
+  /* Lines sit in the middle of the box (min-height leaves room below). */
+  align-content: center;
   padding: var(--spacing-1) var(--spacing-2);
+}
+
+.landing-problem .choice > .problem-text {
+  flex: 1 1 0;
 }
 
 .landing-problem .choice:not(.report-choice-correct, .report-choice-wrong) {
