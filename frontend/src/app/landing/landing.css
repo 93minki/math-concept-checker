@@ -297,8 +297,12 @@ body:has(.landing-shell) {
   border-color: transparent;
 }
 
+.landing-problem .choice > .choice-number {
+  margin-top: 0;
+}
+
 .landing-problem .report-choice-label {
-  margin-top: 0.4em;
+  line-height: 24px;
 }
 
 .problem-block {
@@ -341,6 +345,7 @@ body:has(.landing-shell) {
   --score-padding: var(--spacing-3);
   --score-gap: var(--spacing-1);
   --connection-height: var(--spacing-2);
+  --connection-width: 2px;
   --connection-color: light-dark(
     var(--color-data-red-4),
     var(--color-data-red-3)
@@ -443,8 +448,7 @@ body:has(.landing-shell) {
 }
 
 .score-missed::before,
-.score-missed::after,
-.comparison-concepts > li:last-child::before {
+.score-missed::after {
   content: "";
   position: absolute;
   pointer-events: none;
@@ -452,20 +456,23 @@ body:has(.landing-shell) {
 
 .score-missed::before {
   inset-block-start: 100%;
-  inset-inline-start: 50%;
+  inset-inline-start: calc(50% - var(--connection-width) / 2);
   height: var(--connection-height);
-  border-inline-start: 1px solid var(--connection-color);
+  border-inline-start: var(--connection-width) solid var(--connection-color);
 }
 
 .score-missed::after {
   inset-block-start: calc(100% + var(--connection-height));
-  inset-inline-start: 50%;
+  inset-inline-start: calc(50% - var(--connection-width) / 2);
   width: calc(100% + var(--score-gap));
-  border-block-start: 1px solid var(--connection-color);
+  border-block-start: var(--connection-width) solid var(--connection-color);
 }
 
 .score-missed:last-child::after {
-  width: calc(50% + var(--score-padding) + var(--comparison-gap));
+  width: calc(
+    50% + var(--connection-width) / 2 + var(--score-padding) +
+      var(--comparison-gap)
+  );
 }
 
 .comparison-concepts {
@@ -493,13 +500,6 @@ body:has(.landing-shell) {
 .comparison-concepts > li:last-child {
   position: relative;
   border-color: var(--connection-color);
-}
-
-.comparison-concepts > li:last-child::before {
-  inset-block-end: calc(var(--score-padding) - 1px);
-  inset-inline-end: 100%;
-  width: calc(var(--comparison-gap) + 1px);
-  border-block-end: 1px solid var(--connection-color);
 }
 
 .comparison-concepts strong {
@@ -743,7 +743,10 @@ body:has(.landing-shell) {
   }
 
   .score-missed:last-child::after {
-    width: calc(50% + var(--score-padding) + var(--spacing-1));
+    width: calc(
+      50% + var(--connection-width) / 2 + var(--score-padding) +
+        var(--spacing-1) + var(--connection-width)
+    );
   }
 
   .comparison-concepts {
@@ -755,9 +758,13 @@ body:has(.landing-shell) {
   }
 
   .comparison-concepts > li:last-child::before {
+    content: "";
+    position: absolute;
+    pointer-events: none;
     inset-inline: 100% auto;
-    inset-block-end: 50%;
-    width: calc(var(--spacing-1) + 1px);
+    inset-block-end: calc(50% - var(--connection-width) / 2);
+    width: calc(var(--spacing-1) + var(--connection-width));
+    border-block-end: var(--connection-width) solid var(--connection-color);
   }
 
   .comparison-concepts > li::after {
@@ -767,7 +774,7 @@ body:has(.landing-shell) {
     inset-inline-start: calc(100% + var(--spacing-1));
     inset-block-start: calc(-1 * (var(--spacing-1) + 1px));
     inset-block-end: -1px;
-    border-inline-start: 1px solid var(--connection-color);
+    border-inline-start: var(--connection-width) solid var(--connection-color);
   }
 
   /* Runs up past the "개념으로 보면" label to the line under the scores. */
@@ -776,13 +783,13 @@ body:has(.landing-shell) {
       -1 *
         (
           var(--label-space) + var(--label-height) + var(--comparison-gap) +
-            var(--score-padding) + 1px
+            var(--score-padding)
         )
     );
   }
 
   .comparison-concepts > li:last-child::after {
-    inset-block-end: 50%;
+    inset-block-end: calc(50% - var(--connection-width) / 2);
   }
 
   .sample-concepts > li {
