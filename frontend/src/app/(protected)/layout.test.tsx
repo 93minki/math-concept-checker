@@ -22,6 +22,7 @@ vi.mock("next/navigation", () => ({
 }));
 vi.mock("@/lib/reports-api", () => ({
   getMyRole: () => getMyRole(),
+  getMyReports: async () => [],
 }));
 vi.mock("@/lib/supabase/server", () => ({
   createClient: async () => ({

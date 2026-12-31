@@ -24,7 +24,13 @@ class ReportInput(BaseModel):
 
 
 class DuplicateReport(Exception):
-    pass
+    """The user already has an open report on this question. `open_report`
+    is that report's status and time when it could be read (plan #60
+    re-critique F4)."""
+
+    def __init__(self, open_report: Row | None = None) -> None:
+        super().__init__("Report already exists")
+        self.open_report = open_report
 
 
 class ReportRepository(Protocol):
@@ -284,13 +290,34 @@ class SupabaseReports:
             )
         except APIError as exc:
             if exc.code == "23505":
-                raise DuplicateReport from exc
+                raise DuplicateReport(self._open_report(user_id, question_id)) from exc
             raise
         data = cast(Row, response.data[0])
         return {
             key: data.get(key)
             for key in ("id", "kind", "description", "status", "created_at")
         }
+
+    def _open_report(self, user_id: UUID, question_id: UUID) -> Row | None:
+        """The user's own unhandled report on the question (the one the
+        unique index matched). Filtered by user_id: the Secret key skips
+        RLS."""
+        rows = cast(
+            list[Row],
+            self.client.table("question_reports")
+            .select("status,created_at")
+            .eq("user_id", str(user_id))
+            .eq("question_id", str(question_id))
+            .in_("status", ["received", "in_review"])
+            .limit(1)
+            .execute()
+            .data,
+        )
+        return (
+            {"status": rows[0]["status"], "created_at": rows[0]["created_at"]}
+            if rows
+            else None
+        )
 
     def list_own(self, user_id: UUID) -> list[Row]:
         # Explicit fields avoid disclosing question-bank answers or
@@ -338,30 +365,61 @@ class SupabaseReports:
 
 
 EXCERPT_LENGTH = 80
+# Quotes whose pair is kept together like a formula (re-critique F14).
+QUOTE_PAIRS = {"“": "”", "‘": "’", '"': '"'}
+
+
+def _excerpt_pieces(text: str) -> list[tuple[str, bool]]:
+    """`text` as (piece, whole) pairs: a `$…$` formula or a quoted span is
+    one whole piece that must not be cut; everything else is plain text.
+    Without matching `$` pairs, `$` is plain text. A quote without its
+    closing mark, or whose span would split a formula, is plain text."""
+    math = text.count("$") % 2 == 0
+    pieces: list[tuple[str, bool]] = []
+    plain = ""
+    index = 0
+    while index < len(text):
+        char = text[index]
+        end = -1
+        if char == "$" and math:
+            end = text.index("$", index + 1)
+        elif char in QUOTE_PAIRS:
+            close = text.find(QUOTE_PAIRS[char], index + 1)
+            if close > 0 and (not math or text[index:close].count("$") % 2 == 0):
+                end = close
+        if end < 0:
+            plain += char
+            index += 1
+            continue
+        if plain:
+            pieces.append((plain, False))
+            plain = ""
+        pieces.append((text[index : end + 1], True))
+        index = end + 1
+    if plain:
+        pieces.append((plain, False))
+    return pieces
 
 
 def body_excerpt(body: str, limit: int = EXCERPT_LENGTH) -> str:
     """The problem's opening words, about `limit` characters, for "내 신고".
 
     Whitespace runs become one space. The cut never falls inside `$…$`
-    math: a formula that does not fit is left out whole (unless it is the
-    very first thing, which is then kept whole), and "…" marks the cut.
-    Text without matching `$` pairs is cut as plain text.
+    math or inside a pair of quotes (“…”, ‘…’, "…"): a piece that does not
+    fit is left out whole (unless it is the very first thing, which is then
+    kept whole), and "…" marks the cut. Text without matching `$` pairs is
+    cut as plain text.
     """
     text = " ".join(body.split())
     if len(text) <= limit:
         return text
-    parts = text.split("$")
-    if len(parts) % 2 == 0:
-        return text[:limit].rstrip() + "…"
     out = ""
-    for index, part in enumerate(parts):
-        piece = f"${part}$" if index % 2 else part
+    for piece, whole in _excerpt_pieces(text):
         if len(out) + len(piece) <= limit:
             out += piece
             continue
-        if index % 2 == 0:
-            out += part[: limit - len(out)]
+        if not whole:
+            out += piece[: limit - len(out)]
         elif not out:
             out = piece
         break
@@ -438,7 +496,16 @@ def submit_report(data: ReportInput, user: User, repo: Repo) -> Row:
             user.id, data.diagnosis_item_id, question_id, data.kind, data.description
         )
     except DuplicateReport as exc:
-        raise HTTPException(status_code=409, detail="Report already exists") from exc
+        # The open report lets the page mark the button "신고함" and say its
+        # status (re-critique F4); only the caller's own report.
+        raise HTTPException(
+            status_code=409,
+            detail={
+                "code": "already_reported",
+                "message": "Report already exists",
+                "open_report": exc.open_report,
+            },
+        ) from exc
 
 
 @router.get("/question-reports")

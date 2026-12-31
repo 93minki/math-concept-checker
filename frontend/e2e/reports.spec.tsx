@@ -218,9 +218,12 @@ for (const theme of ["light", "dark"] as const) {
       expect(await overflowX(page)).toBeLessThanOrEqual(0);
       await expect(page.locator(".rv-card")).toHaveCount(6);
       await expect(page.locator(".rv-group h2")).toHaveText([
-        "처리 기다리는 신고",
-        "처리된 신고",
+        /^처리 기다리는 신고/,
+        /^처리된 신고/,
       ]);
+      // Re-critique F5: the status sentences once per group, none on cards.
+      await expect(page.locator(".rv-legend-item")).toHaveCount(4);
+      await expect(page.locator(".rv-card .rv-legend-text")).toHaveCount(0);
 
       // Nothing sticks out of the page.
       const outside = await page.locator("main *").evaluateAll((nodes) =>
@@ -327,6 +330,40 @@ for (const theme of ["light", "dark"] as const) {
         });
       expect(columns.side).toBe(width >= 1280);
       expect(columns.chevAtEdge).toBe(true);
+
+      const layout = await page.locator(".rv-card").evaluateAll((cards) =>
+        cards.map((card) => {
+          const mid = (box: DOMRect) => box.top + box.height / 2;
+          const chev = card.querySelector(".rv-chev");
+          const tag = card.querySelector(".rv-tag")!.getBoundingClientRect();
+          const link = card.querySelector(".rv-link")!;
+          const body = card.querySelector(".rv-body");
+          const pad = parseFloat(getComputedStyle(link).paddingLeft);
+          return {
+            footLeft: card.querySelector(".rv-foot")!.getBoundingClientRect()
+              .left,
+            chevOffset: chev
+              ? Math.abs(mid(chev.getBoundingClientRect()) - mid(tag))
+              : 0,
+            bodyFull: body
+              ? Math.abs(
+                  body.getBoundingClientRect().width -
+                    (link.getBoundingClientRect().width - 2 * pad),
+                ) < 1
+              : true,
+          };
+        }),
+      );
+      if (width >= 1280) {
+        // F15: the right column starts on one line, with or without a link.
+        const lefts = layout.map((card) => card.footLeft);
+        expect(Math.max(...lefts) - Math.min(...lefts)).toBeLessThan(0.5);
+      } else
+        for (const card of layout) {
+          // F13: the arrow on the status line, the problem full width.
+          expect(card.chevOffset).toBeLessThan(3);
+          expect(card.bodyFull).toBe(true);
+        }
 
       // The date line never ends on "·" (F13).
       for (const line of await page.locator(".rv-dates").evaluateAll((nodes) =>

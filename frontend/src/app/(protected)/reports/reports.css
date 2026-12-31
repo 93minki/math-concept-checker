@@ -5,39 +5,70 @@
 /* Status colours (user 2026-12-31: tell the four apart by colour and
    shape). Never the understanding stages' green / orange / red.
    --st: point ring, stripe and icon (3:1 on the card, light and dark).
-   --st-ink: the status word on its pale tag (4.5:1). */
-.rv-card[data-status="received"] {
+   --st-ink: the status word on its pale tag (4.5:1).
+   The group legends use the same tags (re-critique F5). */
+.rv [data-status="received"] {
   --st: light-dark(var(--color-border-emphasized), var(--color-icon-secondary));
   --st-ink: var(--color-text-gray);
 }
-.rv-card[data-status="in_review"] {
+.rv [data-status="in_review"] {
   --st: light-dark(var(--color-data-blue-4), var(--color-data-blue-2));
   --st-ink: var(--st);
 }
-.rv-card[data-status="fixed"] {
+.rv [data-status="fixed"] {
   --st: var(--color-accent);
   --st-ink: var(--color-text-accent);
 }
-.rv-card[data-status="no_issue"] {
-  --st: light-dark(var(--color-data-gray-5), var(--color-text-gray));
-  --st-ink: var(--st);
+/* Re-critique F8: "문제 없음" is the quiet result, a mid grey with a thin
+   solid ring, lighter than 수정함 and "새 결과"; 접수 stays the dashed
+   grey with a clock (another line, another lightness). */
+.rv [data-status="no_issue"] {
+  --st: light-dark(
+    var(--color-text-secondary),
+    color-mix(
+      in srgb,
+      var(--color-text-secondary) 60%,
+      var(--color-background-card)
+    )
+  );
+  --st-ink: var(--color-text-secondary);
+}
+.rv-list {
+  display: contents;
 }
 
+/* F16: only "새 결과 N개", a way down to the first one (F7). */
 .rv-summary {
-  color: var(--color-text-secondary);
-  font-size: 0.9375rem;
-  word-break: keep-all;
+  display: flex;
 }
-.rv-summary strong {
+.study-page button.rv-jump,
+.study-page button.rv-show-more {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-height: 44px;
+  padding: 0 var(--spacing-3);
+  border: 1px solid var(--color-border-emphasized);
+  border-radius: var(--radius-full);
+  background: var(--color-background-card);
   color: var(--color-text-primary);
+  font: inherit;
+  font-size: 0.9375rem;
   font-weight: 600;
 }
-.rv-summary .nw,
+.study-page button.rv-jump strong {
+  font-weight: 700;
+}
+.study-page button.rv-jump:hover,
+.study-page button.rv-show-more:hover {
+  background: var(--color-background-muted);
+}
+.rv-done-more {
+  display: flex;
+  justify-content: center;
+}
 .rv .nw {
   white-space: nowrap;
-}
-.rv-summary .sep {
-  margin-inline: 4px;
 }
 .rv-group {
   display: grid;
@@ -45,10 +76,50 @@
   min-width: 0;
 }
 .rv-group h2 {
+  display: flex;
+  align-items: center;
+  gap: var(--spacing-2);
   margin-top: var(--spacing-3);
   font-size: 1.125rem;
   font-weight: 700;
   line-height: 1.4;
+}
+/* F16: the group's count by its title. */
+.rv-count {
+  display: inline-grid;
+  place-items: center;
+  min-width: 28px;
+  height: 28px;
+  padding: 0 8px;
+  border-radius: var(--radius-full);
+  background: var(--color-background-muted);
+  color: var(--color-text-primary);
+  font-size: 0.9375rem;
+  font-variant-numeric: tabular-nums;
+}
+/* F5: what the group's statuses mean, said once. */
+.rv-legend {
+  display: grid;
+  gap: 6px;
+  margin-top: -4px;
+  list-style: none;
+}
+.rv-legend-item {
+  display: flex;
+  align-items: baseline;
+  gap: var(--spacing-2);
+  min-width: 0;
+}
+.rv-legend-item .rv-tag {
+  flex: none;
+  min-height: 24px;
+  font-size: 0.875rem;
+}
+.rv-legend-text {
+  color: var(--color-text-primary);
+  font-size: 0.9375rem;
+  line-height: 1.5;
+  word-break: keep-all;
 }
 
 .rv-cards {
@@ -60,9 +131,11 @@
 .rv-card {
   position: relative;
   display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
+  grid-template-columns: minmax(0, 1fr);
   align-items: start;
   min-width: 0;
+  /* F19: a card focused into view keeps its 5px ring clear. */
+  scroll-margin-block: 8px;
   padding: var(--spacing-2);
   border: 1px solid var(--color-border);
   /* The status stripe on the card's leading edge (user request). */
@@ -74,25 +147,46 @@
   grid-column: 1;
   grid-row: 1;
 }
+/* Re-critique F13: on a phone the arrow sits at the end of the status
+   line, so the problem below gets the card's full width. */
 .rv-card > .rv-chev {
-  grid-column: 2;
-  grid-row: 1;
-  align-self: center;
+  position: absolute;
+  top: calc(var(--spacing-2) + 10px + 5px);
+  right: var(--spacing-2);
   display: inline-flex;
-  padding-inline: 4px var(--spacing-2);
   color: var(--color-text-secondary);
+  pointer-events: none;
+}
+.rv-card:has(> .rv-chev) .rv-status {
+  padding-inline-end: 28px;
 }
 .rv-card > .rv-foot {
-  grid-column: 1 / -1;
+  grid-column: 1;
   grid-row: 2;
+}
+.rv-card[data-returned] {
+  background: var(--color-accent-muted);
+}
+.rv-card[data-returned="fade"] {
+  animation: rv-returned 2s var(--ease-out) forwards;
+}
+@keyframes rv-returned {
+  0%,
+  35% {
+    background: var(--color-accent-muted);
+  }
+  100% {
+    background: var(--color-background-card);
+  }
 }
 
 /* Point + status + problem. The link covers the whole card (::after);
    only "더 보기" sits above it. */
 .rv-link {
-  display: flex;
-  align-items: flex-start;
-  gap: var(--spacing-3);
+  display: grid;
+  grid-template-columns: 36px minmax(0, 1fr);
+  align-items: start;
+  gap: 6px var(--spacing-3);
   min-width: 0;
   min-height: 44px;
   padding: 10px var(--spacing-2);
@@ -121,6 +215,7 @@ a.rv-link::after {
 }
 
 .rv-dot {
+  grid-column: 1;
   display: grid;
   place-items: center;
   flex: none;
@@ -142,11 +237,19 @@ a.rv-link::after {
 }
 
 .rv-text {
+  grid-column: 2;
   display: grid;
   gap: 4px;
-  flex: 1;
   min-width: 0;
   max-width: 46rem;
+}
+/* The problem, the stopped note and the next step: the full width on a
+   phone (F13), under the words when wide. */
+.rv-link > .rv-body,
+.rv-link > .rv-note,
+.rv-link > .rv-next {
+  grid-column: 1 / -1;
+  min-width: 0;
 }
 .rv-status {
   display: flex;
@@ -184,12 +287,6 @@ a.rv-link::after {
   font-size: 0.8125rem;
   font-weight: 600;
 }
-.rv-sentence {
-  color: var(--color-text-primary);
-  font-size: 0.9375rem;
-  line-height: 1.5;
-  word-break: keep-all;
-}
 .rv-where {
   margin-top: 4px;
   color: var(--color-text-secondary);
@@ -213,22 +310,38 @@ a.rv-link::after {
 .rv-clamp {
   display: -webkit-box;
   -webkit-box-orient: vertical;
-  -webkit-line-clamp: 2;
+  -webkit-line-clamp: 3;
   overflow: hidden;
+}
+/* F1: a diagnosis stopped before any result has no question to show. */
+.rv-note {
+  color: var(--color-text-secondary);
+  font-size: 0.875rem;
+  line-height: 1.5;
+  word-break: keep-all;
+}
+/* F9: what "문제 없음" leaves the student to do. */
+.rv-next {
+  justify-self: start;
+  color: var(--color-text-accent);
+  font-size: 0.9375rem;
+  font-weight: 600;
+  line-height: 1.5;
+  text-decoration: underline;
+  text-underline-offset: 3px;
 }
 .rv-body .katex {
   font-size: 1.05em;
 }
 
-/* Kind, my words, dates: under the link on a phone, on the text's line
-   (F21: 36px point + gap). */
+/* Kind, my words, dates: under the link on a phone, on the problem's left
+   line (F13: the problem now takes the card's full width). */
 .rv-foot {
   display: grid;
   gap: 6px;
   min-width: 0;
   max-width: calc(46rem + 36px + var(--spacing-3));
-  padding: 2px var(--spacing-2) 8px
-    calc(36px + var(--spacing-3) + var(--spacing-2));
+  padding: 2px var(--spacing-2) 8px calc(var(--spacing-2) + 12px);
   color: var(--color-text-secondary);
   font-size: 0.875rem;
   line-height: 1.5;
@@ -312,9 +425,29 @@ a.rv-link::after {
 /* Wide lists (≥ 760px): the question on the left, "내가 쓴 신고" on the
    right, the arrow at the card's right edge (user 2026-12-31). */
 @container (min-width: 760px) {
+  /* F15: the arrow's column keeps its width on every card, so the right
+     column starts on one line with or without a link. */
   .rv-card {
-    grid-template-columns: minmax(0, 3fr) minmax(0, 2fr) auto;
+    grid-template-columns: minmax(0, 3fr) minmax(0, 2fr) 34px;
     column-gap: var(--spacing-5);
+  }
+  .rv-card > .rv-chev {
+    position: static;
+    grid-column: 3;
+    grid-row: 1;
+    align-self: center;
+    padding-inline-end: var(--spacing-2);
+  }
+  .rv-card:has(> .rv-chev) .rv-status {
+    padding-inline-end: 0;
+  }
+  .rv-link > .rv-body,
+  .rv-link > .rv-note,
+  .rv-link > .rv-next {
+    grid-column: 2;
+  }
+  .rv-clamp {
+    -webkit-line-clamp: 2;
   }
   .rv-card > .rv-foot {
     grid-column: 2;
@@ -324,13 +457,6 @@ a.rv-link::after {
     max-width: none;
     padding: 10px 0 10px var(--spacing-5);
     border-inline-start: 1px solid var(--color-border);
-  }
-  .rv-card > .rv-chev {
-    grid-column: 3;
-  }
-  /* Without a link the words still take the right column. */
-  .rv-card > div.rv-link + .rv-foot {
-    grid-column: 2 / -1;
   }
   .rv-text {
     max-width: none;
@@ -354,5 +480,8 @@ a.rv-link::after {
 @media (prefers-reduced-motion: reduce) {
   .rv * {
     transition: none !important;
+  }
+  .rv-card[data-returned] {
+    animation: none;
   }
 }

@@ -579,6 +579,7 @@ h4:not(.astryx-heading) {
     font-weight: 600;
   }
   .phone-tab-icon {
+    position: relative;
     display: grid;
     place-items: center;
     width: 3.5rem;
@@ -605,6 +606,28 @@ h4:not(.astryx-heading) {
 .protected-layout {
   width: 100%;
   min-width: 0;
+}
+/* Re-critique F7: "내 신고" has a new result (the words are for screen
+   readers, the dot for eyes; it is a hint, not the only way to know). */
+.sidebar-icon {
+  position: relative;
+  display: inline-grid;
+  place-items: center;
+}
+.nav-new-dot {
+  position: absolute;
+  top: -3px;
+  right: -4px;
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  background: var(--color-accent);
+  box-shadow: 0 0 0 2px var(--color-background-body);
+}
+.phone-tab-icon .nav-new-dot {
+  top: 2px;
+  right: calc(50% - 15px);
+  box-shadow: 0 0 0 2px var(--color-background-card);
 }
 .protected-content {
   min-width: 0;
@@ -1065,6 +1088,9 @@ h4:not(.astryx-heading) {
   align-content: start;
   gap: var(--spacing-3);
   min-width: 0;
+  /* Re-critique F18: room under the last field inside the dialog's
+     scrolling area, so the 3px + 2px focus ring is never clipped. */
+  padding-bottom: 8px;
 }
 .report-intro {
   font-size: 0.9375rem;
@@ -1093,7 +1119,7 @@ h4:not(.astryx-heading) {
   align-items: center;
   gap: var(--spacing-2);
   min-width: 0;
-  min-height: var(--size-element-lg);
+  min-height: 44px;
   padding: var(--spacing-2) var(--spacing-3);
   border: 1px solid var(--color-border);
   border-radius: var(--radius-element);
@@ -1106,7 +1132,16 @@ h4:not(.astryx-heading) {
   background: var(--color-accent-muted);
   color: var(--color-text-accent);
 }
-.report-kind-option input {
+/* Re-critique F17: the page's 44px input rule (`.study-page input`, more
+   specific than the old fix) made each radio 42px tall, so every chip
+   grew to 59px; the whole chip is the 44px target. */
+.report-kind-grid .report-kind-option input[type="radio"] {
+  flex: none;
+  width: 18px;
+  height: 18px;
+  min-height: 0;
+  margin: 0;
+  padding: 0;
   accent-color: var(--color-accent);
 }
 .report-field {
@@ -1124,13 +1159,6 @@ h4:not(.astryx-heading) {
   font-weight: 400;
 }
 /* F19: the privacy note sits under the label, above the box. */
-.report-hint-row {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: 2px var(--spacing-3);
-}
 .report-hint {
   display: flex;
   align-items: center;
@@ -1142,8 +1170,16 @@ h4:not(.astryx-heading) {
 .report-hint svg {
   flex: none;
 }
+/* F10: "기타" asks for what is wrong with the problem. */
+.report-hint.report-ask {
+  color: var(--color-text-primary);
+  font-size: 0.9375rem;
+  font-weight: 600;
+}
+/* Re-critique F17: the count under the box, at its right edge. */
 .report-counter {
-  margin-inline-start: auto;
+  justify-self: end;
+  margin-top: -2px;
   color: var(--color-text-secondary);
   font-size: 0.875rem;
   font-variant-numeric: tabular-nums;
@@ -1154,6 +1190,8 @@ h4:not(.astryx-heading) {
   min-height: 6.5rem;
   line-height: 1.5;
   resize: none;
+  /* F18: focused into view with its ring. */
+  scroll-margin-block: 8px;
 }
 .report-error {
   font-size: 0.9375rem;
@@ -1269,14 +1307,6 @@ h4:not(.astryx-heading) {
   .reports-row-meta {
     justify-items: start;
   }
-}
-
-.study-page .report-kind-option input {
-  min-height: 0;
-  padding: 0;
-  width: 1.125rem;
-  height: 1.125rem;
-  flex: none;
 }
 
 @container (max-width: 40rem) {

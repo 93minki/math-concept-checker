@@ -49,7 +49,7 @@ import { quotaName } from "@/lib/stage-names";
 import { reportHeadLine } from "@/lib/history-format";
 import { siteName } from "@/lib/site";
 import { setNavSection } from "@/lib/nav-section";
-import { cameFromHistory } from "@/lib/history-return";
+import { cameFromHistory, cameFromReports } from "@/lib/history-return";
 
 type SaveState = "idle" | "saving" | "saved" | "error";
 const initialAnswer = (item: Item): AnswerInput =>
@@ -164,7 +164,16 @@ export default function DiagnosisView({ id }: { id: string }) {
   // for a finished diagnosis and "학습하기" for one in progress.
   // While loading, a diagnosis opened from the list already counts as past.
   const past = diagnosis ? readonly : cameFromHistory(id);
-  const section = diagnosis || past ? (past ? "history" : "learn") : null;
+  // Plan #60 re-critique F2: opened from a "내 신고" card, the page belongs
+  // there until a reload (then the rules above).
+  const fromReports = cameFromReports(id);
+  const section = fromReports
+    ? "reports"
+    : diagnosis || past
+      ? past
+        ? "history"
+        : "learn"
+      : null;
   useEffect(() => {
     setNavSection(section);
   }, [section]);
@@ -409,7 +418,20 @@ export default function DiagnosisView({ id }: { id: string }) {
       {/* Re-critique F5: a finished diagnosis is read from the history
           list, so its link goes back there (in the browser history when it
           was opened from the list, so the list is as it was). */}
-      {past ? (
+      {fromReports ? (
+        <Link
+          href="/reports"
+          isStandalone
+          hasUnderline
+          onClick={(event) => {
+            if (!cameFromReports(id) || window.history.length < 2) return;
+            event.preventDefault();
+            router.back();
+          }}
+        >
+          ← 내 신고
+        </Link>
+      ) : past ? (
         <Link
           href="/history"
           isStandalone

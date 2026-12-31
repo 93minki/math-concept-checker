@@ -16,6 +16,11 @@ export const reportStatuses = {
 } as const;
 export type ReportKind = keyof typeof reportKinds;
 export type ReportStatus = keyof typeof reportStatuses;
+/** Not handled yet: "received" or "in_review" (the 409 rule). */
+export const isPendingStatus = (
+  value: unknown,
+): value is "received" | "in_review" =>
+  value === "received" || value === "in_review";
 /**
  * One "내 신고" row (`GET /question-reports`, plan #60). No answers,
  * explanations or admin notes: `body_excerpt` is the opening of the
