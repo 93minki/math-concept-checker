@@ -80,9 +80,9 @@ export function PrivacyConsentContent({
         <strong>쓰는 목적</strong> — 로그인, 진단 기록 저장과 다시 보기.
       </p>
       <p>
-        <strong>맡기는 곳</strong> — 회원 정보와 진단 기록은
-        Supabase(데이터베이스)에 저장해요. 서술형 답안 채점과 리포트 작성을 위해
-        답안과 진단 결과를 OpenAI로 보내요.
+        <strong>맡기는 곳</strong> — 회원 정보와 진단 기록은 데이터를 보관하는
+        서비스 Supabase(데이터베이스)에 저장해요. 서술형 답안 채점과 리포트
+        작성을 위해 답안과 진단 결과를 AI 서비스 OpenAI로 보내요.
       </p>
       <p>
         <strong>보관과 삭제</strong> — 탈퇴할 때까지 보관하고, 탈퇴하면

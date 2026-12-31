@@ -262,9 +262,13 @@ test("상태를 링크 이름 안에 글자로 보인다", async () => {
     ),
   ]);
   render(<History />);
-  expect(
-    await screen.findByText("2025년 12월 31일 오후 12:29 끝냄"),
-  ).toBeTruthy();
+  // The first word is held to the "·" in its own span, so match the
+  // <time> as a whole.
+  const old = await screen.findByText(
+    (_, node) =>
+      node?.tagName === "TIME" && node.textContent === "2025년 12월 31일 끝냄",
+  );
+  expect(old).toBeTruthy();
 });
 
 test("결과 없는 시도만 있는 단원은 목록 끝 한 줄로 모이고 링크가 아니다", async () => {

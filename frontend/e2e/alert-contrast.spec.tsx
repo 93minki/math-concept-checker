@@ -130,7 +130,7 @@ const screens: { name: string; markup: ReactNode }[] = [
     markup: (
       <main className="study-page">
         <div className="history-view ac">
-          <AccountGroup state={{ kind: "failed" }} />
+          <AccountGroup state={{ kind: "failed", reason: "offline" }} />
           <SecurityGroup
             state={{
               kind: "ready",

@@ -621,6 +621,27 @@ h4:not(.astryx-heading) {
   width: 100%;
   min-width: 0;
 }
+/* "본문으로 건너뛰기" (account re-critique F13): the first Tab stop on every
+   protected page, out of sight until focused, then above the header and
+   tab bar. Out of the layout grid (absolute). */
+.skip-link {
+  position: absolute;
+  z-index: 30;
+  top: var(--spacing-2);
+  left: var(--spacing-2);
+  display: inline-flex;
+  align-items: center;
+  min-height: var(--size-element-lg);
+  padding: 0 var(--spacing-4);
+  border-radius: var(--radius-element);
+  background: var(--color-accent);
+  color: var(--color-on-accent);
+  font-weight: 700;
+  transform: translateY(calc(-100% - var(--spacing-4)));
+}
+.skip-link:focus {
+  transform: none;
+}
 /* Re-critique F7: "내 신고" has a new result (the words are for screen
    readers, the dot for eyes; it is a hint, not the only way to know). */
 .sidebar-icon {
@@ -660,6 +681,15 @@ h4:not(.astryx-heading) {
   display: none;
 }
 @media (min-width: 900px) {
+  /* The full-height sidebar plus the body's 24px bottom padding made every
+     short page scroll 24px (account re-critique F12); beside the sidebar
+     that space belongs to the content column. */
+  body:has(.protected-layout) {
+    padding-bottom: 0;
+  }
+  .protected-content {
+    padding-bottom: 24px;
+  }
   .protected-layout {
     display: grid;
     grid-template-columns: 12rem minmax(0, 1fr);

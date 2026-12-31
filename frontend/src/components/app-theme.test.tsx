@@ -32,7 +32,7 @@ test("저장된 테마를 읽고 버튼으로 Astryx 모드와 저장값을 함�
   expect(screen.getByText("본문")).toBeTruthy();
   fireEvent.click(screen.getByRole("button", { name: "라이트 모드로 바꾸기" }));
   expect(wrapper?.getAttribute("data-theme")).toBe("light");
-  fireEvent.click(screen.getByRole("button", { name: "시스템 설정 따르기" }));
+  fireEvent.click(screen.getByRole("button", { name: "기기 설정대로" }));
   expect(localStorage.getItem("theme")).toBeNull();
   expect(wrapper?.hasAttribute("data-theme")).toBe(false);
 });

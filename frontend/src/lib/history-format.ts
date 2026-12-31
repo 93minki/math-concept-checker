@@ -36,13 +36,17 @@ const sameYear = (date: Date, now: Date) =>
   yearFormat.format(date) === yearFormat.format(now);
 
 /**
- * One line in Korean time (plan #58 F8): "12월 31일 오전 11:29", with the
- * year only when it is not this year.
+ * One line in Korean time (plan #58 F8): "12월 31일 오전 11:29" this year.
+ * An earlier year shows the day with its year and no time, "2026년 12월
+ * 31일": with the time it did not fit one phone line (2027-01-01), and for
+ * last year's records the day matters more than the minute.
  */
 export function formatWhen(iso: string, now = new Date()) {
   const date = new Date(iso);
   if (Number.isNaN(date.getTime())) return "";
-  return formats.time[sameYear(date, now) ? 0 : 1].format(date);
+  return sameYear(date, now)
+    ? formats.time[0].format(date)
+    : formats.day[1].format(date);
 }
 export function formatDay(iso: string, now = new Date()) {
   const date = new Date(iso);

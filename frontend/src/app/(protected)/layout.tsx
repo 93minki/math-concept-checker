@@ -31,9 +31,14 @@ export default async function ProtectedLayout({
   if (profile?.signup_status !== "completed") redirect("/signup/complete");
   return (
     <div className="protected-layout">
+      {/* The first Tab stop: past the header, sidebar and tab bar (account
+          re-critique F13). A plain in-page link, no script needed. */}
+      <a className="skip-link" href="#main-content">
+        본문으로 건너뛰기
+      </a>
       <AdminProvider>
         <HomeActions />
-        <div className="protected-content">
+        <div className="protected-content" id="main-content">
           <StudentBody>{children}</StudentBody>
         </div>
       </AdminProvider>

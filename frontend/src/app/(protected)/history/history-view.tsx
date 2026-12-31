@@ -4,13 +4,7 @@ import {
   ToggleButtonGroup,
 } from "@astryxdesign/core/ToggleButton";
 import Link from "next/link";
-import {
-  Fragment,
-  useState,
-  type KeyboardEvent,
-  type ReactNode,
-  type Ref,
-} from "react";
+import { Fragment, type ReactNode, type Ref } from "react";
 import type { HistoryItem, HistoryUnitSummary } from "@/lib/diagnosis-api";
 import {
   endNote,
@@ -30,6 +24,7 @@ import {
   statusWords,
   unitTitle,
 } from "@/lib/history-format";
+import { useRovingToggles } from "@/lib/roving-toggles";
 import { grades, type Grade } from "@/lib/unit-progress";
 import { DotMark, ResumeBand } from "../learning-map";
 import "./history.css";
@@ -88,6 +83,19 @@ export type GradeFilter = Grade | "all";
  * is part of its name. A try in progress has no arrow: the "풀던 단원"
  * band above is the one place that asks to go on (re-critique F7).
  */
+/** The first word stays with the "·" before it; the rest may wrap between
+ * words (a date with its year, "2026년 12월 31일 오후 2:05 끝냄", did not fit
+ * one phone line and was cut). */
+function DateWords({ text }: { text: string }) {
+  const [head, ...rest] = text.split(" ");
+  return (
+    <>
+      <span className="nw">{head}</span>
+      {rest.length > 0 && ` ${rest.join(" ")}`}
+    </>
+  );
+}
+
 export function HistoryRow({
   item,
   withTitle = true,
@@ -129,8 +137,9 @@ export function HistoryRow({
                   date lines up with the status above it. */}
               <span className="sep">· </span>
               <time dateTime={time.at}>
-                {withTitle ? formatWhen(time.at) : formatClock(time.at)}{" "}
-                {time.verb}
+                <DateWords
+                  text={`${withTitle ? formatWhen(time.at) : formatClock(time.at)} ${time.verb}`}
+                />
               </time>
             </span>
           </span>
@@ -448,21 +457,8 @@ export const filterCards = (cards: HistoryUnitSummary[], grade: GradeFilter) =>
   grade === "all" ? cards : cards.filter((card) => card.unit.grade === grade);
 
 const chipValues: GradeFilter[] = ["all", ...grades];
-const keySteps: Record<string, (index: number, last: number) => number> = {
-  ArrowRight: (index, last) => (index === last ? 0 : index + 1),
-  ArrowDown: (index, last) => (index === last ? 0 : index + 1),
-  ArrowLeft: (index, last) => (index === 0 ? last : index - 1),
-  ArrowUp: (index, last) => (index === 0 ? last : index - 1),
-  Home: () => 0,
-  End: (_, last) => last,
-};
 
-/**
- * Grade chips with one Tab stop (re-critique F12): Astryx
- * `ToggleButtonGroup` has no arrow keys, so the chips rove their own
- * tabindex. ←/→ (and ↑/↓) move focus, wrapping; Home/End jump to the
- * ends; Space/Enter choose, as on any button.
- */
+/** Grade chips with one Tab stop (re-critique F12, `useRovingToggles`). */
 export function GradeChips({
   grade,
   onGrade,
@@ -470,21 +466,7 @@ export function GradeChips({
   grade: GradeFilter;
   onGrade?: (grade: GradeFilter) => void;
 }) {
-  const [focused, setFocused] = useState<GradeFilter | null>(null);
-  const active = focused ?? grade;
-  function onKeyDown(event: KeyboardEvent<HTMLDivElement>) {
-    const step = keySteps[event.key];
-    if (!step) return;
-    const buttons = [
-      ...event.currentTarget.querySelectorAll<HTMLButtonElement>("button"),
-    ];
-    const from = buttons.indexOf(event.target as HTMLButtonElement);
-    if (from < 0) return;
-    event.preventDefault();
-    const next = step(from, buttons.length - 1);
-    setFocused(chipValues[next]);
-    buttons[next]?.focus();
-  }
+  const roving = useRovingToggles(chipValues, grade);
   return (
     <ToggleButtonGroup
       label="학년"
@@ -492,10 +474,11 @@ export function GradeChips({
       value={grade}
       onChange={(value) => {
         const next = chipValues.find((item) => item === value) ?? "all";
-        setFocused(next);
+        roving.choose(next);
         onGrade?.(next);
       }}
-      onKeyDown={onKeyDown}
+      onKeyDown={roving.onKeyDown}
+      onBlur={roving.onBlur}
       size="lg"
     >
       {chipValues.map((value) => (
@@ -503,7 +486,7 @@ export function GradeChips({
           key={value}
           value={value}
           label={value === "all" ? "전체" : value}
-          tabIndex={value === active ? 0 : -1}
+          tabIndex={roving.tabIndexOf(value)}
         />
       ))}
     </ToggleButtonGroup>

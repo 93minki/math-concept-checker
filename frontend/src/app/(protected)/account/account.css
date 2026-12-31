@@ -3,6 +3,11 @@
    (.hv-head) are 지난 기록·내 신고's (history.css); this file adds what
    /account needs. The danger red is globals.css --app-danger. */
 .ac {
+  /* The hello row (56px 개념이 + padding) and the three-line list. */
+  --ac-top-height: calc(
+    56px + 2 * var(--spacing-3) + 4.5em + 2 * var(--spacing-2) +
+      var(--spacing-4)
+  );
   word-break: keep-all;
   overflow-wrap: anywhere;
   container-type: inline-size;
@@ -13,9 +18,10 @@
   line-height: 1.4;
 }
 
-/* Phone and narrow content: one column (내 계정 → 화면 → 보안·계정).
-   Content of 52rem or more: two columns from the page's left line, left
-   내 계정 + 화면, right 보안·계정 with 회원 탈퇴 at its foot. Controls keep
+/* Phone and narrow content: one column (가입 정보 → 비밀번호·로그아웃 →
+   화면 → 회원 탈퇴). Content of 52rem or more: two columns from the page's
+   left line, left 가입 정보, right 비밀번호·로그아웃 + 화면, so the two are
+   about as tall (re-critique F3); 회원 탈퇴 spans below both. Controls keep
    their own width inside the cards (F1). */
 .ac-cols {
   display: grid;
@@ -59,21 +65,18 @@
 .ac-card > * + * {
   border-top: 1px solid var(--color-border);
 }
-/* Title + text on the left, the button on the right; wraps under on a
-   phone. */
+/* Title + text, the button right under them at every width: on a wide
+   card a button at the far right was a long look away from what it says
+   (re-critique F16). */
 .ac-split {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--spacing-3) var(--spacing-4);
-}
-.ac-split > :not(.astryx-button) {
-  flex: 1 1 14rem;
+  display: grid;
+  justify-items: start;
+  gap: var(--spacing-3);
   min-width: 0;
 }
-.ac-split > .astryx-button {
-  flex: none;
+.ac-split > :not(.astryx-button) {
+  justify-self: stretch;
+  min-width: 0;
 }
 .ac-row-title {
   font-size: 1rem;
@@ -86,7 +89,34 @@
   line-height: 1.55;
 }
 
-/* 가입 정보: a two-column list; short values never stretch. */
+/* 가입 정보: a small 개념이 hello (re-critique F2), then a two-column
+   list; short values never stretch. Loading draws the same list with grey
+   bars, so the card keeps its height (F19). */
+.ac-hello {
+  display: flex;
+  align-items: center;
+  gap: var(--spacing-3);
+  padding: var(--spacing-3) var(--spacing-4);
+}
+/* Each mood's picture has its own shape; a fixed box keeps the row the
+   same height in every state. */
+.ac-hello .mascot,
+.ac-hello .mascot img,
+.ac-state .mascot,
+.ac-state .mascot img {
+  flex: none;
+  width: 56px;
+  height: 56px;
+  object-fit: contain;
+}
+.ac-hello p {
+  font-size: 1rem;
+  font-weight: 600;
+  line-height: 1.45;
+}
+.ac-hello + .ac-dl {
+  padding-top: 0;
+}
 .ac-dl {
   display: grid;
   grid-template-columns: max-content minmax(0, 1fr);
@@ -95,24 +125,40 @@
   font-size: 1rem;
   line-height: 1.5;
 }
-.ac-dl dt {
+.ac-dl dt,
+.ac-dl .ac-dt {
   color: var(--color-text-secondary);
 }
 .ac-dl dd {
   font-weight: 600;
   overflow-wrap: anywhere;
 }
+.ac-dd-note {
+  color: var(--color-text-secondary);
+  font-weight: 400;
+}
+/* Breaks after "@" only; a part longer than the line still wraps
+   (re-critique F14). */
+.ac .ac-dl .ac-email {
+  overflow-wrap: break-word;
+}
+.ac-dl dd:has(.ac-email) {
+  overflow-wrap: normal;
+}
+.ac-skel-line {
+  display: flex;
+  align-items: center;
+  min-height: 1.5em;
+}
 
-/* Loading and load failure inside the account card: a small 개념이 (F7,
-   F19), no alert tint (F2). */
+/* Load failure inside the account card: a small 개념이 (F7, F19), no
+   alert tint (F2), at least as tall as the details it stands for so the
+   change from loading does not move the page (re-critique F19). */
 .ac-state {
   display: flex;
   align-items: center;
   gap: var(--spacing-3);
   padding: var(--spacing-4);
-}
-.ac-state .mascot {
-  flex: none;
 }
 .ac-state p {
   color: var(--color-text-secondary);
@@ -120,6 +166,7 @@
 }
 .study-page .ac .ac-failed[role="alert"] {
   align-items: flex-start;
+  min-height: var(--ac-top-height);
   border-radius: 0;
   background: none;
   color: inherit;
@@ -148,12 +195,18 @@
 .ac-skel-short {
   width: 14rem;
 }
+/* The password row's place while loading or after a failure: the same
+   height either way and about the password row's (re-critique F19). */
+.ac-row.ac-hold {
+  align-content: start;
+  min-height: 8.75rem;
+}
 
 /* Theme toggles in one bordered pill; the pressed one lavender + purple
    like the grade tabs (F14). Labels never break inside a word. */
 .ac-theme {
   display: inline-flex;
-  flex-wrap: wrap;
+  flex-wrap: nowrap;
   justify-self: start;
   max-width: 100%;
   margin-top: var(--spacing-1);
@@ -162,11 +215,16 @@
   border-radius: var(--radius-full);
   background: var(--color-background-card);
 }
-/* About 320px wide the three toggles wrap to two lines; a pill that tall
-   reads as an oval, so it becomes a rounded box there. */
-@container (max-width: 19rem) {
+/* Too narrow for one line: a plain list, one choice per line, instead of
+   a pill wrapped into a box in a box (re-critique F18). */
+@container (max-width: 17rem) {
   .ac-theme {
+    display: grid;
+    justify-self: stretch;
     border-radius: var(--radius-container);
+  }
+  .study-page .ac-theme button {
+    justify-content: flex-start;
   }
 }
 .study-page .ac-theme button {
@@ -282,23 +340,29 @@
 }
 
 /* Phone-only sign-out (DESIGN.md: 900px and up has it in the sidebar,
-   F17). */
+   F17), the "·로그아웃" of its heading and, for Kakao signups, the whole
+   group. */
 @media (min-width: 900px) {
-  .ac .ac-row.ac-phone-only {
+  .ac .ac-phone-only {
     display: none;
   }
 }
 
-/* 회원 탈퇴: below a divider, no tint; a small red-outline button (F6). */
+/* 회원 탈퇴: the page's end, below a rule across the whole content; the
+   text stays narrow; no tint; a small red-outline button (F6, re-critique
+   F3). */
 .ac-leave {
-  display: grid;
-  justify-items: start;
-  gap: var(--spacing-2);
   margin-top: var(--spacing-3);
   padding-top: var(--spacing-5);
   border-top: 1px solid var(--color-border);
 }
-.ac-leave h3 {
+.ac-leave-body {
+  display: grid;
+  justify-items: start;
+  gap: var(--spacing-2);
+  max-width: 36rem;
+}
+.ac-leave h2 {
   font-size: 1rem;
   font-weight: 700;
 }
@@ -328,6 +392,15 @@
   overflow-wrap: anywhere;
   font-size: 0.9375rem;
   line-height: 1.65;
+}
+/* What goes, as a short list (re-critique F15). */
+.ac-gone p {
+  font-weight: 700;
+}
+.ac-gone ul {
+  display: grid;
+  gap: 2px;
+  padding-left: 1.25em;
 }
 .ac-withdraw-confirm.astryx-button {
   background: var(--app-danger);

@@ -6,11 +6,14 @@ import { renderToStaticMarkup } from "react-dom/server";
 import {
   AccountGroup,
   AccountHead,
+  LeaveSection,
   PasswordRow,
   SecurityGroup,
   ThemeGroup,
   type AccountState,
+  type LoadFailure,
   type PasswordError,
+  type PasswordValues,
 } from "../src/app/(protected)/account/account-view";
 import {
   PhoneNav,
@@ -36,6 +39,7 @@ const styles = [
   .join("\n");
 
 const email = "haneul.kim@example.com";
+const now = new Date("2026-12-31T03:00:00Z");
 const ready = (kakao = false): AccountState => ({
   kind: "ready",
   info: {
@@ -49,26 +53,40 @@ const filled = {
   password: "newpass12",
   repeat: "newpass12",
 };
+const blank: PasswordValues = { current: "", password: "", repeat: "" };
 function password(
   open: boolean,
-  options: { error?: PasswordError; repeat?: string; done?: boolean } = {},
+  options: {
+    error?: PasswordError;
+    repeat?: string;
+    done?: boolean;
+    values?: PasswordValues;
+    checked?: boolean;
+  } = {},
 ) {
   return (
     <PasswordRow
       email={email}
       open={open}
       values={
-        open && options.repeat !== undefined
+        options.values ??
+        (open && options.repeat !== undefined
           ? { ...filled, repeat: options.repeat }
           : open
             ? filled
-            : { current: "", password: "", repeat: "" }
+            : blank)
       }
       error={options.error ?? null}
       done={options.done ?? false}
+      checked={options.checked}
     />
   );
 }
+const failed = (reason: LoadFailure): AccountState => ({
+  kind: "failed",
+  reason,
+});
+/** The page as account.tsx lays it out (re-critique F3). */
 function accountPage(state: AccountState, row?: ReactNode) {
   return (
     <main className="study-page">
@@ -76,13 +94,14 @@ function accountPage(state: AccountState, row?: ReactNode) {
         <AccountHead />
         <div className="ac-cols">
           <div className="ac-col">
-            <AccountGroup state={state} />
-            <ThemeGroup />
+            <AccountGroup state={state} now={now} />
           </div>
           <div className="ac-col">
             <SecurityGroup state={state} password={row} />
+            <ThemeGroup />
           </div>
         </div>
+        {state.kind === "ready" && <LeaveSection kakao={state.info.kakao} />}
       </div>
     </main>
   );
@@ -91,7 +110,20 @@ const scenes: { name: string; markup: ReactNode }[] = [
   { name: "base", markup: accountPage(ready(), password(false)) },
   { name: "kakao", markup: accountPage(ready(true)) },
   { name: "loading", markup: accountPage({ kind: "loading" }) },
-  { name: "loaderr", markup: accountPage({ kind: "failed" }) },
+  { name: "loaderr", markup: accountPage(failed("offline")) },
+  { name: "loadsession", markup: accountPage(failed("session")) },
+  { name: "loadother", markup: accountPage(failed("other")) },
+  {
+    name: "pw-checked",
+    markup: accountPage(
+      ready(),
+      password(true, { values: blank, checked: true }),
+    ),
+  },
+  {
+    name: "pw-limit",
+    markup: accountPage(ready(), password(true, { error: "limit" })),
+  },
   {
     name: "pw-mismatch",
     markup: accountPage(ready(), password(true, { repeat: "newpass1" })),
@@ -113,7 +145,7 @@ const scenes: { name: string; markup: ReactNode }[] = [
 async function show(page: Page, markup: string, theme: "light" | "dark") {
   await page.emulateMedia({ colorScheme: theme });
   await page.setContent(
-    `<meta name="viewport" content="width=device-width, initial-scale=1"><style>${styles}</style><body style="background:var(--color-background-body)"><div data-astryx-theme="concept" style="display:contents"><div class="protected-layout"><aside class="study-sidebar"></aside><div class="protected-content">${markup}</div></div></div></body>`,
+    `<meta name="viewport" content="width=device-width, initial-scale=1"><style>${styles}</style><body style="background:var(--color-background-body)"><div data-astryx-theme="concept" style="display:contents"><div class="protected-layout"><a class="skip-link" href="#main-content">본문으로 건너뛰기</a><aside class="study-sidebar"></aside><div class="protected-content" id="main-content">${markup}</div></div></div></body>`,
   );
   await page.evaluate((mode) => {
     document.documentElement.dataset.theme = mode;
@@ -226,9 +258,64 @@ for (const theme of ["light", "dark"] as const) {
           expect(box, label).toBeLessThanOrEqual(24 * 16 + 0.5);
 
         // F17: the body's sign-out is for phones only (DESIGN.md).
-        await expect(page.locator(".ac-phone-only"), label).toBeVisible({
+        await expect(page.locator(".ac-row.ac-phone-only"), label).toBeVisible({
           visible: width < 900,
         });
+
+        // Re-critique F16: each button sits under its own words.
+        for (const split of await page
+          .locator(".ac-split")
+          .evaluateAll((nodes) =>
+            nodes
+              .filter((node) => node.getBoundingClientRect().width > 0)
+              .map((node) => {
+                const text = node.firstElementChild!.getBoundingClientRect();
+                const button = node
+                  .querySelector(".astryx-button")!
+                  .getBoundingClientRect();
+                return {
+                  below: button.top >= text.bottom - 0.5,
+                  left: Math.abs(button.left - text.left),
+                };
+              }),
+          )) {
+          expect(split.below, label).toBe(true);
+          expect(split.left, label).toBeLessThanOrEqual(1);
+        }
+
+        // Re-critique F18: the theme choices are one line, or one per line
+        // across the card, never a pill wrapped into two lines.
+        const choices = await page
+          .locator(".ac-theme button")
+          .evaluateAll((nodes) =>
+            nodes.map((node) => node.getBoundingClientRect().toJSON()),
+          );
+        const rows = new Set(choices.map((box) => Math.round(box.top))).size;
+        expect([1, choices.length], label).toContain(rows);
+
+        // Re-critique F14: the email breaks only after "@".
+        const email = page.locator(".ac-email");
+        if (await email.count()) {
+          const lines = await email.evaluate((node) => {
+            const range = document.createRange();
+            range.selectNodeContents(node);
+            return [...range.getClientRects()].length;
+          });
+          const text = (await email.textContent()) ?? "";
+          if (lines > 1) {
+            // The first line ends with "@".
+            const first = await email.evaluate((node) => {
+              const range = document.createRange();
+              range.setStart(node.firstChild!, 0);
+              range.setEnd(
+                node.firstChild!,
+                node.firstChild!.textContent!.length,
+              );
+              return range.getClientRects().length;
+            });
+            expect(first, `${label} ${text}`).toBe(1);
+          }
+        }
       }
   });
 
@@ -251,6 +338,16 @@ for (const theme of ["light", "dark"] as const) {
       );
     if (width >= 900) expect(right.left).toBeGreaterThan(left.right);
     else expect(right.top).toBeGreaterThanOrEqual(left.bottom);
+    // Re-critique F3: 회원 탈퇴 is the page's end, below both columns, its
+    // rule as wide as the content and its text narrow.
+    const leave = await page.locator(".ac-leave").boundingBox();
+    const cols = await page.locator(".ac-cols").boundingBox();
+    expect(leave!.y).toBeGreaterThanOrEqual(cols!.y + cols!.height);
+    expect(Math.abs(leave!.width - cols!.width)).toBeLessThanOrEqual(1);
+    expect(
+      (await page.locator(".ac-leave-body").boundingBox())!.width,
+    ).toBeLessThanOrEqual(36 * 16 + 0.5);
+
     // One left line for the head and the first column.
     const head = await page.locator(".hv-head").boundingBox();
     expect(Math.abs(head!.x - left.left)).toBeLessThanOrEqual(1);
@@ -275,10 +372,25 @@ for (const theme of ["light", "dark"] as const) {
       error: red,
       invalid: red,
     });
+    if (width >= 900) {
+      // Closed, the two columns are about as tall (right: password +
+      // theme).
+      await show(
+        page,
+        renderToStaticMarkup(accountPage(ready(), password(false))),
+        theme,
+      );
+      const heights = await page
+        .locator(".ac-col")
+        .evaluateAll((nodes) =>
+          nodes.map((node) => node.getBoundingClientRect().height),
+        );
+      expect(Math.abs(heights[0] - heights[1])).toBeLessThan(120);
+    }
     // The failure card is not tinted like an alert (F2).
     await show(
       page,
-      renderToStaticMarkup(accountPage({ kind: "failed" })),
+      renderToStaticMarkup(accountPage(failed("offline"))),
       theme,
     );
     expect(
@@ -368,5 +480,76 @@ for (const theme of ["light", "dark"] as const) {
       }
       expect(steps).toBeGreaterThan(8);
     }
+  });
+
+  test(`${theme} 불러오는 중에서 실패로 바뀌어도 화면이 거의 움직이지 않는다`, async ({
+    page,
+  }, info) => {
+    // Re-critique F19 (was 0.0765 on a phone): only the parts React swaps
+    // change; everything else stays and is measured by the browser.
+    const widths = info.project.name === "mobile" ? [360, 320] : [1280];
+    for (const width of widths)
+      for (const reason of ["offline", "other", "session"] as const) {
+        const label = `${reason}@${width}`;
+        await page.setViewportSize({ width, height: 800 });
+        await show(
+          page,
+          renderToStaticMarkup(accountPage({ kind: "loading" })),
+          theme,
+        );
+        const after = renderToStaticMarkup(accountPage(failed(reason)));
+        const shift = await page.evaluate(async (html) => {
+          const next = new DOMParser().parseFromString(html, "text/html");
+          let total = 0;
+          new PerformanceObserver((list) => {
+            for (const entry of list.getEntries())
+              total += (entry as unknown as { value: number }).value;
+          }).observe({ type: "layout-shift" });
+          const frame = () =>
+            new Promise((done) =>
+              requestAnimationFrame(() => requestAnimationFrame(done)),
+            );
+          await frame();
+          for (const selector of [".ac-top", ".ac-hold"])
+            document
+              .querySelector(selector)!
+              .replaceWith(next.querySelector(selector)!);
+          await frame();
+          await frame();
+          return total;
+        }, after);
+        expect(shift, label).toBeLessThan(0.02);
+      }
+  });
+
+  test(`${theme} 데스크톱에서 내용이 짧으면 세로 스크롤이 생기지 않는다`, async ({
+    page,
+  }, info) => {
+    test.skip(info.project.name === "mobile", "데스크톱 전용");
+    // Re-critique F12: the 100dvh sidebar plus the body's 24px bottom
+    // padding made a 24px scroll on every short protected page.
+    await page.setViewportSize({ width: 1280, height: 900 });
+    await show(
+      page,
+      renderToStaticMarkup(accountPage({ kind: "loading" })),
+      theme,
+    );
+    expect(
+      await page.evaluate(
+        () => document.documentElement.scrollHeight - window.innerHeight,
+      ),
+    ).toBeLessThanOrEqual(0);
+    // The skip link takes no grid cell: the content is still beside the
+    // sidebar.
+    const content = await page.locator(".protected-content").boundingBox();
+    expect(content!.x).toBeGreaterThan(12 * 16);
+    // Out of sight until focused, then on screen.
+    const link = page.locator(".skip-link");
+    expect(
+      (await link.boundingBox())!.y + (await link.boundingBox())!.height,
+    ).toBeLessThanOrEqual(0);
+    await page.keyboard.press("Tab");
+    await expect(link).toBeFocused();
+    expect((await link.boundingBox())!.y).toBeGreaterThanOrEqual(0);
   });
 }

@@ -35,9 +35,9 @@ test("한국 시각 한 줄, 올해가 아니면 연도를 붙인다", () => {
   expect(formatWhen("2026-12-31T02:29:00Z", now)).toBe("12월 31일 오전 11:29");
   // 23:30 UTC is the next day in Seoul.
   expect(formatWhen("2026-12-30T23:30:00Z", now)).toBe("12월 31일 오전 8:30");
-  expect(formatWhen("2025-12-31T02:29:00Z", now)).toBe(
-    "2025년 12월 31일 오전 11:29",
-  );
+  // An earlier year: the day with its year, no time (2027-01-01: with the
+  // time it did not fit one phone line).
+  expect(formatWhen("2025-12-31T02:29:00Z", now)).toBe("2025년 12월 31일");
   expect(formatWhen("", now)).toBe("");
   expect(
     formatDayRange("2026-12-30T11:00:00Z", "2026-12-31T02:00:00Z", now),
