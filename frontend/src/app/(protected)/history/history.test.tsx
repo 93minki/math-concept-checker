@@ -736,8 +736,18 @@ test("단계 변화는 같은 단계를 한 번으로 줄이고, 모두 같으�
     />,
   );
   // user 2026-12-31: "아직 이해 못 함 → 아직 이해 못 함 → …" said nothing.
-  expect(same.container.textContent).toBe("최근 3번 모두 아직 이해 못 함");
+  // The head is finished here, so the count includes it ("이번까지").
+  expect(same.container.textContent).toBe("이번까지 3번 모두 아직 이해 못 함");
   same.unmount();
+  const running = render(
+    <StageChange
+      card={summary(item({ id: "s4", status: "stage1", unit_stage: null }), {
+        stage_trail: ["아직 이해 못 함", "아직 이해 못 함"],
+      })}
+    />,
+  );
+  expect(running.container.textContent).toBe("최근 2번 모두 아직 이해 못 함");
+  running.unmount();
   const mixed = render(
     <StageChange
       card={summary(item({ id: "s2", unit_stage: "기본 이해" }), {

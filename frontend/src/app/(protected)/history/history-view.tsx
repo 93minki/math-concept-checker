@@ -183,7 +183,11 @@ export function StageChange({ card }: { card: HistoryUnitSummary }) {
   if (stages.length === 1)
     return (
       <span className="hv-change">
-        <span className="hv-change-key">최근 {known.length}번 모두</span>{" "}
+        {/* With a finished head the count includes it, so "이번까지" keeps
+            "지난 시도 2개" and "3번" from reading as a contradiction. */}
+        <span className="hv-change-key">
+          {withHead ? "이번까지" : "최근"} {known.length}번 모두
+        </span>{" "}
         <span
           className="hv-step search-node"
           data-state={stageState(stages[0])}
