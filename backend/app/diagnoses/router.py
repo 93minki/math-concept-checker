@@ -255,6 +255,9 @@ def get_diagnosis(diagnosis_id: UUID, user: User, repo: Repo) -> dict[str, objec
         if finished
         else {}
     )
+    # The entry button shows "신고함" for a question the user already
+    # reported and that is not handled yet (plan #60).
+    open_reports = repo.open_reports(user.id, question_ids)
     result_items: list[dict[str, object]] = []
     for item in items:
         question = questions[item.question_id]
@@ -276,6 +279,9 @@ def get_diagnosis(diagnosis_id: UUID, user: User, repo: Repo) -> dict[str, objec
             else [],
             "answer": answer.model_dump(exclude={"diagnosis_item_id"})
             if answer
+            else None,
+            "open_report": report.model_dump()
+            if (report := open_reports.get(item.question_id))
             else None,
         }
         if finished:

@@ -1,6 +1,6 @@
 from datetime import datetime
 from functools import lru_cache
-from typing import Annotated, Protocol, TypeVar
+from typing import Annotated, Protocol, TypeVar, cast
 from uuid import UUID
 
 from fastapi import Depends
@@ -25,6 +25,7 @@ from app.diagnoses.schemas import (
     Item,
     LatestResult,
     MisconceptionRow,
+    OpenReport,
     Question,
     QuestionChoice,
     QuestionSlot,
@@ -88,6 +89,9 @@ class DiagnosesRepository(Protocol):
     def misconceptions(self) -> list[MisconceptionRow]: ...
     def gradings(self, user_id: UUID, item_ids: list[int]) -> list[GradingRow]: ...
     def report(self, user_id: UUID, diagnosis_id: UUID) -> ReportRow | None: ...
+    def open_reports(
+        self, user_id: UUID, question_ids: list[UUID]
+    ) -> dict[UUID, OpenReport]: ...
     def submit_stage(
         self,
         user_id: UUID,
@@ -394,6 +398,27 @@ class SupabaseDiagnoses:
             .execute()
             .data
         )
+
+    def open_reports(
+        self, user_id: UUID, question_ids: list[UUID]
+    ) -> dict[UUID, OpenReport]:
+        """The user's own unhandled reports on these questions. Filtered by
+        user_id here: the Secret key skips RLS."""
+        if not question_ids:
+            return {}
+        rows = (
+            self.client.table("question_reports")
+            .select("question_id,status,created_at")
+            .eq("user_id", str(user_id))
+            .in_("question_id", sorted({str(q) for q in question_ids}))
+            .in_("status", ["received", "in_review"])
+            .execute()
+            .data
+        )
+        return {
+            UUID(str(row["question_id"])): OpenReport.model_validate(row)
+            for row in cast(list[dict[str, object]], rows)
+        }
 
     def answers(self, user_id: UUID, item_ids: list[int]) -> list[AnswerRow]:
         if not item_ids:

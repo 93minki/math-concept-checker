@@ -19,6 +19,7 @@ from app.diagnoses.schemas import (
     Item,
     LatestResult,
     MisconceptionRow,
+    OpenReport,
     Question,
     QuestionChoice,
     QuestionSlot,
@@ -61,6 +62,8 @@ class FakeDiagnoses:
         self.exempt = False
         self.force_daily_limit = False
         self.last_daily_limit: int | None = None
+        # (user, question, report): reports of every user, like the table.
+        self.open_report_rows: list[tuple[UUID, UUID, OpenReport]] = []
 
     def is_limit_exempt(self, user_id: UUID) -> bool:
         return self.exempt
@@ -277,6 +280,15 @@ class FakeDiagnoses:
     def report(self, user_id: UUID, diagnosis_id: UUID) -> ReportRow | None:
         return self.report_rows.get(diagnosis_id)
 
+    def open_reports(
+        self, user_id: UUID, question_ids: list[UUID]
+    ) -> dict[UUID, OpenReport]:
+        return {
+            question: report
+            for owner, question, report in self.open_report_rows
+            if owner == user_id and question in question_ids
+        }
+
     def answers_changed(self, gradings: list[dict[str, object]]) -> bool:
         for grade in gradings:
             item = GradingRow.model_validate(grade)
@@ -402,7 +414,9 @@ def test_api(client: tuple[TestClient, ec.EllipticCurvePrivateKey]) -> None:
         "figure",
         "choices",
         "answer",
+        "open_report",
     }
+    assert item["open_report"] is None
     path = f"/diagnoses/{did}/items/{item['id']}/answer"
     assert (
         tc.post(f"/diagnoses/{did}/stages/1/submit", headers=headers).json()["detail"][
@@ -767,3 +781,65 @@ def test_concurrent_start_conflict_and_other_database_errors(
             ).status_code
             == 500
         )
+
+
+def test_open_report_is_own_and_open_only(
+    client: tuple[TestClient, ec.EllipticCurvePrivateKey],
+) -> None:
+    tc, key = client
+    profiles = FakeProfiles()
+    profiles.complete_signup(USER_ID)
+    repo = FakeDiagnoses()
+    app.dependency_overrides[get_profiles] = lambda: profiles
+    app.dependency_overrides[get_diagnoses] = lambda: repo
+    headers = {"Authorization": f"Bearer {token(key)}"}
+    did = tc.post("/diagnoses", headers=headers, json={"display_unit_id": 1}).json()[
+        "diagnosis_id"
+    ]
+    assert tc.get(f"/diagnoses/{did}").status_code == 401
+    # Another student's open report on the same question never shows here.
+    repo.open_report_rows.append(
+        (uuid4(), QUESTION, OpenReport(status="in_review", created_at=NOW))
+    )
+    item = tc.get(f"/diagnoses/{did}", headers=headers).json()["items"][0]
+    assert item["open_report"] is None
+    repo.open_report_rows.append(
+        (USER_ID, QUESTION, OpenReport(status="received", created_at=NOW))
+    )
+    item = tc.get(f"/diagnoses/{did}", headers=headers).json()["items"][0]
+    assert item["open_report"]["status"] == "received"
+    assert set(item["open_report"]) == {"status", "created_at"}
+
+
+def test_supabase_open_reports_filter_user_and_open_statuses() -> None:
+    from types import SimpleNamespace
+    from typing import cast
+    from unittest.mock import MagicMock
+
+    from supabase import Client
+
+    from app.diagnoses.repository import SupabaseDiagnoses
+
+    query = MagicMock()
+    query.select.return_value = query
+    query.eq.return_value = query
+    query.in_.return_value = query
+    query.execute.return_value = SimpleNamespace(
+        data=[
+            {
+                "question_id": str(QUESTION),
+                "status": "in_review",
+                "created_at": NOW.isoformat(),
+            }
+        ]
+    )
+    client = MagicMock()
+    client.table.return_value = query
+    repo = SupabaseDiagnoses(cast(Client, client))
+    assert repo.open_reports(USER_ID, []) == {}
+    result = repo.open_reports(USER_ID, [QUESTION, QUESTION])
+    assert result[QUESTION].status == "in_review"
+    client.table.assert_called_with("question_reports")
+    query.eq.assert_called_once_with("user_id", str(USER_ID))
+    query.in_.assert_any_call("question_id", [str(QUESTION)])
+    query.in_.assert_any_call("status", ["received", "in_review"])

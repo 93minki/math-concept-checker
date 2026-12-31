@@ -815,9 +815,9 @@ test("완료된 진단은 리포트와 문제별 결과를 표시한다", async 
   expect(
     await screen.findByRole("heading", { name: "이해도 리포트" }),
   ).toBeTruthy();
-  expect(screen.getByRole("heading", { name: "1번 · 기본 문제" })).toBeTruthy();
-  expect(screen.queryByRole("heading", { name: "2번 · 기본 문제" })).toBeNull();
-  expect(screen.getByRole("heading", { name: "1번 · 심화 문제" })).toBeTruthy();
+  expect(screen.getByRole("heading", { name: "기본 문제 1번" })).toBeTruthy();
+  expect(screen.queryByRole("heading", { name: "기본 문제 2번" })).toBeNull();
+  expect(screen.getByRole("heading", { name: "심화 문제 1번" })).toBeTruthy();
   const basic = screen
     .getByRole("heading", { name: "기본 문제" })
     .closest("section")!;
@@ -845,15 +845,62 @@ test("완료된 진단은 리포트와 문제별 결과를 표시한다", async 
   expect(screen.getByText("풀지 않은 문제")).toBeTruthy();
   fireEvent.click(within(basic).getByRole("button", { name: "다음 문제" }));
   expect(within(basic).getByText("2 / 2")).toBeTruthy();
-  expect(screen.getByRole("heading", { name: "2번 · 기본 문제" })).toBeTruthy();
+  expect(screen.getByRole("heading", { name: "기본 문제 2번" })).toBeTruthy();
   expect(
     within(basic)
       .getByRole("button", { name: "다음 문제" })
       .getAttribute("aria-disabled"),
   ).toBe("true");
   fireEvent.click(within(basic).getByRole("button", { name: "이전 문제" }));
-  expect(screen.getByRole("heading", { name: "1번 · 기본 문제" })).toBeTruthy();
+  expect(screen.getByRole("heading", { name: "기본 문제 1번" })).toBeTruthy();
   expect(screen.queryByText(/\d+\s*(점|%)/)).toBeNull();
+});
+
+test("내 신고의 ?item=은 끝난 진단에서 그 문항을 펼치고 포커스한다", async () => {
+  window.history.replaceState(null, "", "/diagnoses/d?item=2");
+  try {
+    mocks.getDiagnosis.mockResolvedValue(completed);
+    mocks.getReport.mockResolvedValue(report);
+    render(<DiagnosisView id="d" />);
+    const heading = await screen.findByRole("heading", {
+      name: "기본 문제 2번",
+    });
+    await waitFor(() => expect(document.activeElement).toBe(heading));
+    expect(screen.queryByRole("heading", { name: "기본 문제 1번" })).toBeNull();
+  } finally {
+    window.history.replaceState(null, "", "/");
+  }
+});
+
+test("내 신고의 ?item=은 풀던 진단에서 그 문항으로 간다", async () => {
+  window.history.replaceState(null, "", "/diagnoses/d?item=2");
+  try {
+    mocks.getDiagnosis.mockResolvedValue(diagnosis);
+    render(<DiagnosisView id="d" />);
+    expect(await screen.findByText("설명해요")).toBeTruthy();
+    expect(
+      screen.getByRole("heading", { level: 2, name: "기본 문제 2번" }),
+    ).toBeTruthy();
+  } finally {
+    window.history.replaceState(null, "", "/");
+  }
+});
+
+test("열린 신고가 있는 문제는 진입 버튼이 신고함이다", async () => {
+  mocks.getDiagnosis.mockResolvedValue({
+    ...diagnosis,
+    items: [
+      {
+        ...diagnosis.items[0],
+        open_report: { status: "received", created_at: "2026-12-31T07:40:00Z" },
+      },
+      diagnosis.items[1],
+    ],
+  });
+  render(<DiagnosisView id="d" />);
+  const entry = await screen.findByRole("button", { name: /신고함/ });
+  fireEvent.click(entry);
+  expect(await screen.findByText("이미 신고한 문제예요")).toBeTruthy();
 });
 
 test("채점 실패는 답을 유지하며 안내한다", async () => {
@@ -1001,7 +1048,7 @@ test("그림 보기는 선택 가능한 2열 배치 영역에 표시한다", asy
     ],
   });
   const { container } = render(<DiagnosisView id="d" />);
-  await screen.findByText("기본 문제");
+  await screen.findByText("기본 문제 1번");
   expect(container.querySelector("fieldset.choice-grid")).toBeTruthy();
   expect(screen.getAllByRole("img", { name: "문제 그림" })).toHaveLength(3);
   fireEvent.click(screen.getAllByRole("radio")[0]);

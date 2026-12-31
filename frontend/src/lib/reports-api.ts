@@ -16,6 +16,16 @@ export const reportStatuses = {
 } as const;
 export type ReportKind = keyof typeof reportKinds;
 export type ReportStatus = keyof typeof reportStatuses;
+/** Not handled yet: "received" or "in_review" (the 409 rule). */
+export const isPendingStatus = (
+  value: unknown,
+): value is "received" | "in_review" =>
+  value === "received" || value === "in_review";
+/**
+ * One "내 신고" row (`GET /question-reports`, plan #60). No answers,
+ * explanations or admin notes: `body_excerpt` is the opening of the
+ * problem's own text only. A deleted diagnosis leaves the link fields null.
+ */
 export type StudentReport = {
   id: string;
   kind: ReportKind;
@@ -23,13 +33,23 @@ export type StudentReport = {
   status: ReportStatus;
   created_at: string;
   resolved_at: string | null;
-  diagnosis_items: {
-    stage: number;
-    position: number;
-    diagnoses: {
-      display_units: { grade: string; number: number; name: string } | null;
-    } | null;
+  unit: { grade: string; number: number; name: string } | null;
+  stage: number | null;
+  position: number | null;
+  diagnosis_item_id: number | null;
+  diagnosis: {
+    id: string;
+    status: "stage1" | "stage2" | "completed" | "aborted";
+    /** Finished: the question opens in 문제별 결과, else in the solving view. */
+    finished: boolean;
+    started_at: string;
   } | null;
+  body_excerpt: string | null;
+};
+/** The user's own unhandled report on a question (`GET /diagnoses/{id}`). */
+export type OpenReport = {
+  status: Extract<ReportStatus, "received" | "in_review">;
+  created_at: string;
 };
 export type Unit = { grade: string; number: number; name: string };
 export type AssessmentItem = { id: string; name: string };
@@ -102,10 +122,13 @@ export const reportQuestion = (
   kind: ReportKind,
   description: string,
 ) =>
-  request("/question-reports", {
-    method: "POST",
-    body: JSON.stringify({ diagnosis_item_id: itemId, kind, description }),
-  });
+  request<{ status: OpenReport["status"]; created_at: string }>(
+    "/question-reports",
+    {
+      method: "POST",
+      body: JSON.stringify({ diagnosis_item_id: itemId, kind, description }),
+    },
+  );
 export const getMyReports = () => request<StudentReport[]>("/question-reports");
 /** 200 for every signed-in user (students get `admin: false`, no 403 in the
  * console); the admin APIs still check on the server. */

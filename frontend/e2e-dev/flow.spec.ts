@@ -195,7 +195,7 @@ test("진단을 이어 풀고 리포트를 확인한 뒤 다른 변형을 받는
     );
     await expect(notice).toBeInViewport();
     await expect(
-      page.getByRole("heading", { name: "심화 문제", exact: true }),
+      page.getByRole("heading", { name: /^심화 문제 \d+번$/ }),
     ).toBeVisible();
     await solve(page);
     expect((await submit(page, 2)).status).toBe("completed");

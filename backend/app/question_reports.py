@@ -24,7 +24,13 @@ class ReportInput(BaseModel):
 
 
 class DuplicateReport(Exception):
-    pass
+    """The user already has an open report on this question. `open_report`
+    is that report's status and time when it could be read (plan #60
+    re-critique F4)."""
+
+    def __init__(self, open_report: Row | None = None) -> None:
+        super().__init__("Report already exists")
+        self.open_report = open_report
 
 
 class ReportRepository(Protocol):
@@ -284,7 +290,7 @@ class SupabaseReports:
             )
         except APIError as exc:
             if exc.code == "23505":
-                raise DuplicateReport from exc
+                raise DuplicateReport(self._open_report(user_id, question_id)) from exc
             raise
         data = cast(Row, response.data[0])
         return {
@@ -292,14 +298,40 @@ class SupabaseReports:
             for key in ("id", "kind", "description", "status", "created_at")
         }
 
+    def _open_report(self, user_id: UUID, question_id: UUID) -> Row | None:
+        """The user's own unhandled report on the question (the one the
+        unique index matched). Filtered by user_id: the Secret key skips
+        RLS."""
+        rows = cast(
+            list[Row],
+            self.client.table("question_reports")
+            .select("status,created_at")
+            .eq("user_id", str(user_id))
+            .eq("question_id", str(question_id))
+            .in_("status", ["received", "in_review"])
+            .limit(1)
+            .execute()
+            .data,
+        )
+        return (
+            {"status": rows[0]["status"], "created_at": rows[0]["created_at"]}
+            if rows
+            else None
+        )
+
     def list_own(self, user_id: UUID) -> list[Row]:
-        # Explicit fields avoid disclosing question-bank answers or explanations.
+        # Explicit fields avoid disclosing question-bank answers or
+        # explanations; the admin's resolution_note is not for students
+        # (plan #60 decision 1). Rows are filtered by user_id here because the
+        # Secret key skips RLS.
         rows: list[Row] = []
         while True:
             response = (
                 self.client.table("question_reports")
                 .select(
-                    "id,kind,description,status,created_at,resolved_at,diagnosis_items(stage,position,diagnoses(display_units(grade,number,name)))"
+                    "id,kind,description,status,created_at,resolved_at,question_id,"
+                    "diagnosis_items(id,stage,position,diagnoses(id,status,"
+                    "stage1_submitted_at,started_at,display_units(grade,number,name)))"
                 )
                 .eq("user_id", str(user_id))
                 .order("created_at", desc=True)
@@ -309,7 +341,130 @@ class SupabaseReports:
             page = cast(list[Row], response.data)
             rows.extend(page)
             if len(page) < 1000:
-                return rows
+                break
+        bodies = self._bodies([str(row["question_id"]) for row in rows])
+        return [
+            student_report(row, bodies.get(str(row["question_id"]))) for row in rows
+        ]
+
+    def _bodies(self, question_ids: list[str]) -> dict[str, str]:
+        """Only `questions.body`: never answers, explanations or rubrics."""
+        wanted = sorted(set(question_ids))
+        bodies: dict[str, str] = {}
+        for start in range(0, len(wanted), 200):
+            data = cast(
+                list[Row],
+                self.client.table("questions")
+                .select("id,body")
+                .in_("id", wanted[start : start + 200])
+                .execute()
+                .data,
+            )
+            bodies.update({str(q["id"]): str(q["body"]) for q in data})
+        return bodies
+
+
+EXCERPT_LENGTH = 80
+# Quotes whose pair is kept together like a formula (re-critique F14).
+QUOTE_PAIRS = {"“": "”", "‘": "’", '"': '"'}
+
+
+def _excerpt_pieces(text: str) -> list[tuple[str, bool]]:
+    """`text` as (piece, whole) pairs: a `$…$` formula or a quoted span is
+    one whole piece that must not be cut; everything else is plain text.
+    Without matching `$` pairs, `$` is plain text. A quote without its
+    closing mark, or whose span would split a formula, is plain text."""
+    math = text.count("$") % 2 == 0
+    pieces: list[tuple[str, bool]] = []
+    plain = ""
+    index = 0
+    while index < len(text):
+        char = text[index]
+        end = -1
+        if char == "$" and math:
+            end = text.index("$", index + 1)
+        elif char in QUOTE_PAIRS:
+            close = text.find(QUOTE_PAIRS[char], index + 1)
+            if close > 0 and (not math or text[index:close].count("$") % 2 == 0):
+                end = close
+        if end < 0:
+            plain += char
+            index += 1
+            continue
+        if plain:
+            pieces.append((plain, False))
+            plain = ""
+        pieces.append((text[index : end + 1], True))
+        index = end + 1
+    if plain:
+        pieces.append((plain, False))
+    return pieces
+
+
+def body_excerpt(body: str, limit: int = EXCERPT_LENGTH) -> str:
+    """The problem's opening words, about `limit` characters, for "내 신고".
+
+    Whitespace runs become one space. The cut never falls inside `$…$`
+    math or inside a pair of quotes (“…”, ‘…’, "…"): a piece that does not
+    fit is left out whole (unless it is the very first thing, which is then
+    kept whole), and "…" marks the cut. Text without matching `$` pairs is
+    cut as plain text.
+    """
+    text = " ".join(body.split())
+    if len(text) <= limit:
+        return text
+    out = ""
+    for piece, whole in _excerpt_pieces(text):
+        if len(out) + len(piece) <= limit:
+            out += piece
+            continue
+        if not whole:
+            out += piece[: limit - len(out)]
+        elif not out:
+            out = piece
+        break
+    return out.rstrip() + "…"
+
+
+def student_report(row: Row, body: str | None) -> Row:
+    """One "내 신고" row: the report, where it was asked, and how to get back
+    to that question. A deleted diagnosis leaves the item null, so the link
+    fields are null too (docs/DESIGN.md 문항 오류 신고)."""
+    item = cast(Row | None, row.get("diagnosis_items"))
+    diagnosis = cast(Row | None, item.get("diagnoses") if item else None)
+    unit = cast(Row | None, diagnosis.get("display_units") if diagnosis else None)
+    status = str(diagnosis["status"]) if diagnosis else None
+    return {
+        "id": row["id"],
+        "kind": row["kind"],
+        "description": row["description"],
+        "status": row["status"],
+        "created_at": row["created_at"],
+        "resolved_at": row["resolved_at"],
+        "unit": (
+            {"grade": unit["grade"], "number": unit["number"], "name": unit["name"]}
+            if unit
+            else None
+        ),
+        "stage": item["stage"] if item else None,
+        "position": item["position"] if item else None,
+        "diagnosis_item_id": item["id"] if item and diagnosis else None,
+        "diagnosis": (
+            {
+                "id": diagnosis["id"],
+                "status": status,
+                "finished": status == "completed"
+                or (
+                    status == "aborted"
+                    and diagnosis.get("stage1_submitted_at") is not None
+                ),
+                "started_at": diagnosis["started_at"],
+            }
+            if diagnosis
+            else None
+        ),
+        "body_excerpt": body_excerpt(body) if body is not None else None,
+    }
 
 
 @lru_cache
@@ -341,7 +496,16 @@ def submit_report(data: ReportInput, user: User, repo: Repo) -> Row:
             user.id, data.diagnosis_item_id, question_id, data.kind, data.description
         )
     except DuplicateReport as exc:
-        raise HTTPException(status_code=409, detail="Report already exists") from exc
+        # The open report lets the page mark the button "신고함" and say its
+        # status (re-critique F4); only the caller's own report.
+        raise HTTPException(
+            status_code=409,
+            detail={
+                "code": "already_reported",
+                "message": "Report already exists",
+                "open_report": exc.open_report,
+            },
+        ) from exc
 
 
 @router.get("/question-reports")

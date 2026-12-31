@@ -20,6 +20,8 @@ class FakeReports:
         self.replacement = uuid4()
         self.events: list[tuple[object, ...]] = []
         self.saved: list[dict[str, object]] = []
+        # Every user's list rows, like the table: (owner, row).
+        self.listed: list[tuple[UUID, dict[str, object]]] = []
 
     def is_admin(self, user_id: UUID) -> bool:
         return self.admin and user_id == USER_ID
@@ -71,7 +73,9 @@ class FakeReports:
         description: str,
     ) -> dict[str, object]:
         if self.saved:
-            raise DuplicateReport
+            raise DuplicateReport(
+                {"status": "in_review", "created_at": "2026-12-31T07:40:00+00:00"}
+            )
         row: dict[str, object] = {
             "id": str(uuid4()),
             "status": "received",
@@ -79,11 +83,11 @@ class FakeReports:
             "description": description,
         }
         self.saved.append(row)
+        self.listed.append((user_id, row))
         return row
 
     def list_own(self, user_id: UUID) -> list[dict[str, object]]:
-        assert user_id == USER_ID
-        return self.saved
+        return [row for owner, row in self.listed if owner == user_id]
 
 
 def test_student_reports_are_authenticated_and_own_only(
@@ -115,9 +119,17 @@ def test_student_reports_are_authenticated_and_own_only(
     assert (
         tc.post("/question-reports", json=payload, headers=headers).status_code == 201
     )
-    assert (
-        tc.post("/question-reports", json=payload, headers=headers).status_code == 409
-    )
+    duplicate = tc.post("/question-reports", json=payload, headers=headers)
+    assert duplicate.status_code == 409
+    # Re-critique F4: the open report comes back, so the page can say it.
+    assert duplicate.json()["detail"] == {
+        "code": "already_reported",
+        "message": "Report already exists",
+        "open_report": {
+            "status": "in_review",
+            "created_at": "2026-12-31T07:40:00+00:00",
+        },
+    }
     response = tc.get("/question-reports", headers=headers)
     assert response.status_code == 200
     assert len(response.json()) == 1
@@ -302,3 +314,224 @@ def test_repository_enriches_admin_responses_without_leaking_answers_in_list() -
     assert detail["unit"] == result["unit"]
     assert detail["assessment_item"] == result["assessment_item"]
     assert cast(dict[str, object], detail["question"])["explanation"] == "관리자만"
+
+
+def test_own_reports_do_not_include_other_students(
+    client: tuple[TestClient, ec.EllipticCurvePrivateKey],
+) -> None:
+    tc, key = client
+    repo = FakeReports()
+    repo.listed.append((uuid4(), {"id": "someone-else", "kind": "text"}))
+    app.dependency_overrides[get_report_repository] = lambda: repo
+    headers = {"Authorization": f"Bearer {token(key)}"}
+    assert tc.get("/question-reports", headers=headers).json() == []
+    payload = {"diagnosis_item_id": 1, "kind": "text", "description": ""}
+    assert (
+        tc.post("/question-reports", json=payload, headers=headers).status_code == 201
+    )
+    rows = tc.get("/question-reports", headers=headers).json()
+    assert len(rows) == 1 and rows[0]["id"] != "someone-else"
+
+
+def test_body_excerpt_never_cuts_math() -> None:
+    from app.question_reports import body_excerpt
+
+    assert body_excerpt("짧은 $x$ 문제") == "짧은 $x$ 문제"
+    assert body_excerpt("줄\n바꿈   공백") == "줄 바꿈 공백"
+    long_text = "가" * 100
+    assert body_excerpt(long_text) == "가" * 80 + "…"
+    # The formula that would cross 80 characters is left out whole.
+    math = "가" * 70 + " $2^3\\times 3^2\\times 5$와 나머지"
+    cut = body_excerpt(math)
+    assert cut == "가" * 70 + "…"
+    assert cut.count("$") % 2 == 0
+    # A formula at the very start is kept whole.
+    first = "$" + "x+" * 50 + "1$ 뒤 글"
+    assert body_excerpt(first) == "$" + "x+" * 50 + "1$…"
+    # Text after a closed formula is cut as text.
+    after = "$x$" + "나" * 100
+    assert body_excerpt(after) == "$x$" + "나" * 77 + "…"
+    for sample in (math, first, after, "$a$ " * 40):
+        assert body_excerpt(sample).count("$") % 2 == 0
+    # Unpaired "$" is plain text.
+    assert body_excerpt("$" + "다" * 100) == "$" + "다" * 79 + "…"
+
+
+def test_repository_student_list_has_link_and_excerpt_but_no_answers() -> None:
+    from types import SimpleNamespace
+    from typing import cast
+    from unittest.mock import MagicMock
+
+    from supabase import Client
+
+    from app.question_reports import SupabaseReports
+
+    qid = str(uuid4())
+    did = str(uuid4())
+    secret = "정답은 ②번이고 해설은 비밀"
+    report_rows = [
+        {
+            "id": "r1",
+            "kind": "text",
+            "description": "글이 이상해요",
+            "status": "received",
+            "created_at": "2026-12-31T07:40:00+00:00",
+            "resolved_at": None,
+            "question_id": qid,
+            "resolution_note": "관리자 메모",
+            "diagnosis_items": {
+                "id": 7,
+                "stage": 1,
+                "position": 3,
+                "diagnoses": {
+                    "id": did,
+                    "status": "completed",
+                    "stage1_submitted_at": "2026-12-31T07:00:00+00:00",
+                    "started_at": "2026-12-31T06:00:00+00:00",
+                    "display_units": {"grade": "중1", "number": 3, "name": "식"},
+                },
+            },
+        },
+        {
+            "id": "r3",
+            "kind": "text",
+            "description": "",
+            "status": "received",
+            "created_at": "2026-12-31T07:30:00+00:00",
+            "resolved_at": None,
+            "question_id": qid,
+            "diagnosis_items": {
+                "id": 9,
+                "stage": 1,
+                "position": 2,
+                "diagnoses": {
+                    "id": did,
+                    "status": "aborted",
+                    "stage1_submitted_at": None,
+                    "started_at": "2026-12-31T06:00:00+00:00",
+                    "display_units": {"grade": "중1", "number": 3, "name": "식"},
+                },
+            },
+        },
+        {
+            "id": "r2",
+            "kind": "other",
+            "description": "",
+            "status": "fixed",
+            "created_at": "2026-12-30T07:40:00+00:00",
+            "resolved_at": "2026-12-31T01:00:00+00:00",
+            "question_id": qid,
+            "diagnosis_items": None,
+        },
+    ]
+    question_rows = [
+        {
+            "id": qid,
+            "body": "다음 식 $x+1$의 값은?",
+            "explanation": secret,
+            "model_answer": secret,
+        }
+    ]
+    calls: dict[str, MagicMock] = {}
+
+    def table(name: str) -> MagicMock:
+        query = MagicMock()
+        for method in ("select", "eq", "order", "range", "in_"):
+            getattr(query, method).return_value = query
+        data = report_rows if name == "question_reports" else question_rows
+        query.execute.return_value = SimpleNamespace(data=data)
+        calls[name] = query
+        return query
+
+    client = MagicMock()
+    client.table.side_effect = table
+    repo = SupabaseReports(cast(Client, client))
+    rows = repo.list_own(USER_ID)
+    calls["question_reports"].eq.assert_called_once_with("user_id", str(USER_ID))
+    selected = calls["question_reports"].select.call_args.args[0]
+    assert "resolution_note" not in selected
+    assert calls["questions"].select.call_args.args[0] == "id,body"
+    first, stopped, gone = rows
+    # Stopped before stage 1 was sent: no result to open (re-critique F1).
+    assert stopped["diagnosis"] == {
+        "id": did,
+        "status": "aborted",
+        "finished": False,
+        "started_at": "2026-12-31T06:00:00+00:00",
+    }
+    assert first["body_excerpt"] == "다음 식 $x+1$의 값은?"
+    assert first["diagnosis_item_id"] == 7
+    assert first["diagnosis"] == {
+        "id": did,
+        "status": "completed",
+        "finished": True,
+        "started_at": "2026-12-31T06:00:00+00:00",
+    }
+    assert (first["stage"], first["position"]) == (1, 3)
+    assert first["unit"] == {"grade": "중1", "number": 3, "name": "식"}
+    # A deleted diagnosis: no link, but the report and its words stay.
+    assert gone["diagnosis"] is None and gone["diagnosis_item_id"] is None
+    assert gone["unit"] is None and gone["stage"] is None
+    text = repr(rows)
+    assert secret not in text and "관리자 메모" not in text
+    assert "resolution_note" not in first
+
+
+def test_body_excerpt_never_cuts_inside_quotes() -> None:
+    from app.question_reports import body_excerpt
+
+    # Re-critique F14: a quoted span that would cross 80 characters is left
+    # out whole, like a formula.
+    for left, right in (("“", "”"), ("‘", "’"), ('"', '"')):
+        text = "가" * 70 + f" {left}빨간 리본이 4배{right}라는 말"
+        cut = body_excerpt(text)
+        assert cut == "가" * 70 + "…"
+        assert cut.count(left) == cut.count(right) or left == right
+    # A quote that fits is kept, and the text after it is cut as text.
+    fits = "“짧은 말”" + "나" * 100
+    assert body_excerpt(fits) == "“짧은 말”" + "나" * 74 + "…"
+    # A formula inside quotes stays whole with them.
+    inner = "다" * 70 + " “$x+1$ 은 식”이다"
+    assert body_excerpt(inner) == "다" * 70 + "…"
+    # An opening quote without its pair is plain text.
+    lone = "“" + "라" * 100
+    assert body_excerpt(lone) == "“" + "라" * 79 + "…"
+    # Straight quotes: every excerpt keeps an even number.
+    for sample in ('"a" ' * 40, "마" * 78 + ' "끝까지"'):
+        assert body_excerpt(sample).count('"') % 2 == 0
+
+
+def test_repository_duplicate_report_carries_own_open_report() -> None:
+    from types import SimpleNamespace
+    from typing import cast
+    from unittest.mock import MagicMock
+
+    import pytest
+    from postgrest.exceptions import APIError
+    from supabase import Client
+
+    from app.question_reports import SupabaseReports
+
+    qid = uuid4()
+    query = MagicMock()
+    for method in ("select", "eq", "in_", "limit", "insert"):
+        getattr(query, method).return_value = query
+    query.execute.side_effect = [
+        APIError({"code": "23505", "message": "duplicate"}),
+        SimpleNamespace(
+            data=[{"status": "received", "created_at": "2026-12-31T07:40:00+00:00"}]
+        ),
+    ]
+    client = MagicMock()
+    client.table.return_value = query
+    repo = SupabaseReports(cast(Client, client))
+    with pytest.raises(DuplicateReport) as caught:
+        repo.create(USER_ID, 1, qid, "text", "")
+    assert caught.value.open_report == {
+        "status": "received",
+        "created_at": "2026-12-31T07:40:00+00:00",
+    }
+    # Only the caller's own open report on that question is read.
+    query.eq.assert_any_call("user_id", str(USER_ID))
+    query.eq.assert_any_call("question_id", str(qid))
+    query.in_.assert_called_with("status", ["received", "in_review"])

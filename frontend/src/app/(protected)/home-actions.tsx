@@ -17,6 +17,14 @@ import {
 import { siteName } from "@/lib/site";
 import { useSignOut } from "@/lib/use-sign-out";
 import { type NavSection, useNavSection } from "@/lib/nav-section";
+import {
+  isFresh,
+  readSeenAt,
+  setMenuFresh,
+  useMenuFresh,
+} from "@/lib/report-format";
+import { getMyReports } from "@/lib/reports-api";
+import { useEffect, useRef } from "react";
 import { useAdminRole } from "./admin-role";
 
 export type NavItem = {
@@ -25,6 +33,8 @@ export type NavItem = {
   icon: ReactNode;
   /** `section`: the place a diagnosis page belongs to (re-critique F5). */
   current: (pathname: string, section?: NavSection) => boolean;
+  /** "내 신고": a small dot while a new result waits (re-critique F7). */
+  dot?: boolean;
 };
 const onDiagnosis = (path: string) => path.startsWith("/diagnoses/");
 export const studentItems: NavItem[] = [
@@ -47,7 +57,9 @@ export const studentItems: NavItem[] = [
     href: "/reports",
     label: "내 신고",
     icon: <FlagIcon />,
-    current: (path) => path === "/reports",
+    current: (path, section) =>
+      path === "/reports" || (onDiagnosis(path) && section === "reports"),
+    dot: true,
   },
 ];
 const adminItems: NavItem[] = [
@@ -77,11 +89,13 @@ export function PhoneNav({
   home,
   pathname,
   section = null,
+  fresh = false,
 }: {
   items: NavItem[];
   home: string;
   pathname: string;
   section?: NavSection;
+  fresh?: boolean;
 }) {
   return (
     <>
@@ -99,8 +113,12 @@ export function PhoneNav({
             href={item.href}
             aria-current={item.current(pathname, section) ? "page" : undefined}
           >
-            <span className="phone-tab-icon">{item.icon}</span>
+            <span className="phone-tab-icon">
+              {item.icon}
+              {item.dot && fresh && <NewDot />}
+            </span>
             <span>{item.label}</span>
+            {item.dot && fresh && <NewWords />}
           </Link>
         ))}
       </nav>
@@ -108,11 +126,45 @@ export function PhoneNav({
   );
 }
 
+const NewDot = () => <span className="nav-new-dot" aria-hidden="true" />;
+const NewWords = () => <span className="visually-hidden">, 새 결과 있음</span>;
+
+/**
+ * Re-critique F7: whether "내 신고" has a result handled since this device
+ * last opened it, by the list's own rule (`isFresh`, `reports-seen-at`).
+ * One list read when the layout mounts (not on every page change); the
+ * list itself clears it.
+ */
+function useReportsDot(student: boolean, pathname: string) {
+  const onReports = pathname === "/reports";
+  // Opened on "내 신고" itself: the list clears the dot, nothing to read.
+  const startedOnReports = useRef(onReports);
+  useEffect(() => {
+    if (!student || startedOnReports.current) return;
+    let active = true;
+    getMyReports()
+      .then((rows) => {
+        if (!active) return;
+        const seenAt = readSeenAt();
+        setMenuFresh(rows.some((row) => isFresh(row, seenAt)));
+      })
+      .catch(() => {
+        // Only a hint: without it the menu just has no dot.
+      });
+    return () => {
+      active = false;
+    };
+  }, [student]);
+  return useMenuFresh() && !onReports;
+}
+
 export default function HomeActions() {
   const pathname = usePathname();
   const section = useNavSection();
   const { signOut, error, busy } = useSignOut();
-  const admin = useAdminRole() === "admin";
+  const role = useAdminRole();
+  const admin = role === "admin";
+  const fresh = useReportsDot(role === "student", pathname);
   const home = admin ? "/admin/reports" : "/";
   const items = [...(admin ? adminItems : studentItems), accountItem];
 
@@ -132,8 +184,12 @@ export default function HomeActions() {
                 item.current(pathname, section) ? "page" : undefined
               }
             >
-              {item.icon}
+              <span className="sidebar-icon">
+                {item.icon}
+                {item.dot && fresh && <NewDot />}
+              </span>
               {item.label}
+              {item.dot && fresh && <NewWords />}
             </Link>
           ))}
         </nav>
@@ -153,6 +209,7 @@ export default function HomeActions() {
         home={home}
         pathname={pathname}
         section={section}
+        fresh={fresh}
       />
       {error && <Banner status="error" title={error} role="alert" />}
     </>
