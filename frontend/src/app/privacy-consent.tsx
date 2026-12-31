@@ -47,13 +47,29 @@ export default function PrivacyConsent({
   );
 }
 
-export function PrivacyConsentContent() {
+/**
+ * The consent text. On its own it is a 220px box that scrolls (signup);
+ * `inDialog` drops the box so the dialog body is the one thing that scrolls
+ * (/account "개인정보 처리 안내", plan #62 F5).
+ */
+export function PrivacyConsentContent({
+  inDialog = false,
+}: { inDialog?: boolean } = {}) {
+  const box = inDialog
+    ? {}
+    : {
+        tabIndex: 0,
+        role: "region",
+        "aria-label": "개인정보 수집·이용 동의 내용",
+      };
   return (
     <div
-      className="privacy-consent-content"
-      tabIndex={0}
-      role="region"
-      aria-label="개인정보 수집·이용 동의 내용"
+      className={
+        inDialog
+          ? "privacy-consent-content privacy-consent-full"
+          : "privacy-consent-content"
+      }
+      {...box}
     >
       <p>
         <strong>받는 정보</strong> — 이메일로 가입하면 이메일 주소. 카카오로

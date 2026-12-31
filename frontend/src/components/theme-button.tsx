@@ -154,9 +154,16 @@ const settings = [
 ] as const;
 /**
  * /account "화면 테마": the stored choice, including following the device
- * (the header button only switches light ↔ dark, F11).
+ * (the header button only switches light ↔ dark, F11). `describedBy` points
+ * at the sentence that explains it (plan #62 F9).
  */
-export function ThemeSettingControl() {
+export function ThemeSettingControl({
+  className,
+  describedBy,
+}: {
+  className?: string;
+  describedBy?: string;
+} = {}) {
   const setting = useSyncExternalStore(
     subscribeTheme,
     themeSetting,
@@ -165,6 +172,8 @@ export function ThemeSettingControl() {
   return (
     <ToggleButtonGroup
       label="화면 테마"
+      className={className}
+      aria-describedby={describedBy}
       type="single"
       value={setting}
       isDisabled={setting === null}

@@ -446,7 +446,9 @@ test("다른 곳에서 시작해 충돌하면 주 버튼이 이어서 풀기가 
   expect(screen.queryByRole("dialog")).toBeNull();
   const panel = screen.getByRole("region", { name: "단원 내용" });
   expect(panel.contains(box)).toBe(true);
-  expect(document.activeElement).toBe(box);
+  // Focus moves in an effect after the box renders; wait for it (failed
+  // twice under full-suite load, TEST_LOG 2026-12-31).
+  await waitFor(() => expect(document.activeElement).toBe(box));
   expect(
     within(panel)
       .getByRole("link", { name: "이어서 풀기" })

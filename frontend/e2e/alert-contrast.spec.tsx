@@ -8,6 +8,11 @@ import { renderToStaticMarkup } from "react-dom/server";
 import StatusScreen from "../src/components/status-screen";
 import Notice from "../src/app/(protected)/diagnoses/[id]/notice";
 import { ReportsFailed } from "../src/app/(protected)/reports/reports";
+import {
+  AccountGroup,
+  PasswordRow,
+  SecurityGroup,
+} from "../src/app/(protected)/account/account-view";
 import { measureTextContrast } from "./indicator-contrast";
 
 // Plan #60 F4: the shared `[role="alert"]` rule (globals.css) paints the
@@ -23,6 +28,7 @@ const base = [
   "src/app/(protected)/learning-map.css",
   "src/app/(protected)/history/history.css",
   "src/app/(protected)/reports/reports.css",
+  "src/app/(protected)/account/account.css",
 ]
   .map(read)
   .join("\n");
@@ -123,7 +129,25 @@ const screens: { name: string; markup: ReactNode }[] = [
     name: "내 정보·관리자 목록",
     markup: (
       <main className="study-page">
-        <p role="alert">계정 정보를 불러오지 못했어요. 새로고침해 주세요.</p>
+        <div className="history-view ac">
+          <AccountGroup state={{ kind: "failed" }} />
+          <SecurityGroup
+            state={{
+              kind: "ready",
+              info: { email: "a@example.test", createdAt: "", kakao: false },
+            }}
+            signOutError="로그아웃하지 못했어요. 다시 시도해 주세요."
+            password={
+              <PasswordRow
+                email="a@example.test"
+                open
+                values={{ current: "a", password: "bbbbbb", repeat: "bbbbbb" }}
+                error="failed"
+                done={false}
+              />
+            }
+          />
+        </div>
         <div className="admin-stack">
           <p role="alert">신고 목록을 불러오지 못했어요.</p>
           <Banner
