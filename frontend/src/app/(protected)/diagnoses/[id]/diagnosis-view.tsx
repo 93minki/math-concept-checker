@@ -39,7 +39,12 @@ import StatusScreen from "@/components/status-screen";
 import ReportView from "./report-view";
 import SolveHeader from "./solve-header";
 import { ChoiceNumber } from "@/components/choice-number";
-import ReportButton from "@/components/report-button";
+import {
+  ReportButton,
+  ReportDialog,
+  useReportDialog,
+} from "@/components/report-button";
+import { itemParam } from "@/lib/report-format";
 import { quotaName } from "@/lib/stage-names";
 import { reportHeadLine } from "@/lib/history-format";
 import { siteName } from "@/lib/site";
@@ -92,24 +97,33 @@ export default function DiagnosisView({ id }: { id: string }) {
     (diagnosis.status === "completed" ||
       (diagnosis.status === "aborted" &&
         diagnosis.stage1_submitted_at !== null));
-  const applyDiagnosis = useCallback((data: Diagnosis) => {
-    const values = Object.fromEntries(
-      data.items.map((item) => [item.id, initialAnswer(item)]),
-    );
-    latest.current = values;
-    saved.current = Object.fromEntries(
-      data.items.map((item) => [item.id, JSON.stringify(values[item.id])]),
-    );
-    setAnswers(values);
-    setDiagnosis(data);
-    setStates({});
-    writable.current = data.status === "stage1" || data.status === "stage2";
-    const activeItems = data.items.filter(
-      (item) => item.stage === (data.status === "stage2" ? 2 : 1),
-    );
-    const first = activeItems.findIndex((item) => !answered(values[item.id]));
-    setIndex(first < 0 ? 0 : first);
-  }, []);
+  const reports = useReportDialog();
+  /** The `?item=` question ("내 신고" links to it), shown once (plan #60). */
+  const [focusItem, setFocusItem] = useState<number | null>(null);
+  const applyDiagnosis = useCallback(
+    (data: Diagnosis, wanted?: number | null) => {
+      const values = Object.fromEntries(
+        data.items.map((item) => [item.id, initialAnswer(item)]),
+      );
+      latest.current = values;
+      saved.current = Object.fromEntries(
+        data.items.map((item) => [item.id, JSON.stringify(values[item.id])]),
+      );
+      setAnswers(values);
+      setDiagnosis(data);
+      setStates({});
+      writable.current = data.status === "stage1" || data.status === "stage2";
+      const activeItems = data.items.filter(
+        (item) => item.stage === (data.status === "stage2" ? 2 : 1),
+      );
+      const first = activeItems.findIndex((item) => !answered(values[item.id]));
+      const asked = wanted
+        ? activeItems.findIndex((item) => item.id === wanted)
+        : -1;
+      setIndex(asked >= 0 ? asked : first < 0 ? 0 : first);
+    },
+    [],
+  );
   const writable = useRef(false);
   // F5: the page opens at its top with focus on its title, once per
   // diagnosis (a report reopened from the history list used to open midway).
@@ -173,7 +187,9 @@ export default function DiagnosisView({ id }: { id: string }) {
     getDiagnosis(id)
       .then((data) => {
         if (!active) return;
-        applyDiagnosis(data);
+        const wanted = itemParam(window.location.search);
+        setFocusItem(wanted);
+        applyDiagnosis(data, wanted);
       })
       .catch((e) => {
         if (active && !authRedirect(e, router.push))
@@ -452,7 +468,9 @@ export default function DiagnosisView({ id }: { id: string }) {
               }
             />
           )}
-          {finished && <ReportView diagnosis={diagnosis} />}
+          {finished && (
+            <ReportView diagnosis={diagnosis} focusItem={focusItem} />
+          )}
           {stageNotice && !readonly && (
             <Notice>
               기본 문제를 잘 풀었어요. 심화 문제 {stageItems.length}개를 풀어
@@ -467,8 +485,24 @@ export default function DiagnosisView({ id }: { id: string }) {
                   unit: diagnosis.unit.name,
                   stage,
                   index,
+                  position: item.position,
                   total: stageItems.length,
-                  action: <ReportButton key={item.id} itemId={item.id} />,
+                  action: (
+                    <ReportButton
+                      reported={!!reports.reportOf(item.id, item.open_report)}
+                      onClick={() =>
+                        reports.openFor({
+                          itemId: item.id,
+                          stage: item.stage,
+                          position: item.position,
+                          openReport: reports.reportOf(
+                            item.id,
+                            item.open_report,
+                          ),
+                        })
+                      }
+                    />
+                  ),
                   status: (
                     <HStack
                       as="span"
@@ -609,6 +643,7 @@ export default function DiagnosisView({ id }: { id: string }) {
               )}
             </VStack>
           )}
+          {!readonly && <ReportDialog place="solve" {...reports.dialog} />}
           {!readonly && stage === 2 && (
             <Dialog
               isOpen={stopConfirm}

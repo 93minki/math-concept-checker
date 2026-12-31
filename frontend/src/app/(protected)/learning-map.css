@@ -578,6 +578,15 @@
   background: var(--color-error-muted);
   color: var(--color-on-error-muted);
 }
+/* Plan #60 F4: the units failure is a mascot screen like 지난 기록's, not
+   a tinted alert box (dark mode put #f0f0f9 headings on the pale error
+   tint, 1.53:1). */
+.study-page .units-error[role="alert"] {
+  padding: 0;
+  border-radius: 0;
+  background: none;
+  color: inherit;
+}
 .start-error svg {
   flex: none;
   margin-top: 1px;

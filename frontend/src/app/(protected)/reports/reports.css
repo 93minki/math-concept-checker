@@ -1,0 +1,358 @@
+/* 내 신고 (plan #60, mockup experiments/reports-mockups/list.html). Tokens
+   only (theme "concept"). The page column, h1 and subtitle are 지난 기록's
+   (history.css .history-view, .hv-head). */
+
+/* Status colours (user 2026-12-31: tell the four apart by colour and
+   shape). Never the understanding stages' green / orange / red.
+   --st: point ring, stripe and icon (3:1 on the card, light and dark).
+   --st-ink: the status word on its pale tag (4.5:1). */
+.rv-card[data-status="received"] {
+  --st: light-dark(var(--color-border-emphasized), var(--color-icon-secondary));
+  --st-ink: var(--color-text-gray);
+}
+.rv-card[data-status="in_review"] {
+  --st: light-dark(var(--color-data-blue-4), var(--color-data-blue-2));
+  --st-ink: var(--st);
+}
+.rv-card[data-status="fixed"] {
+  --st: var(--color-accent);
+  --st-ink: var(--color-text-accent);
+}
+.rv-card[data-status="no_issue"] {
+  --st: light-dark(var(--color-data-gray-5), var(--color-text-gray));
+  --st-ink: var(--st);
+}
+
+.rv-summary {
+  color: var(--color-text-secondary);
+  font-size: 0.9375rem;
+  word-break: keep-all;
+}
+.rv-summary strong {
+  color: var(--color-text-primary);
+  font-weight: 600;
+}
+.rv-summary .nw,
+.rv .nw {
+  white-space: nowrap;
+}
+.rv-summary .sep {
+  margin-inline: 4px;
+}
+.rv-group {
+  display: grid;
+  gap: var(--spacing-3);
+  min-width: 0;
+}
+.rv-group h2 {
+  margin-top: var(--spacing-3);
+  font-size: 1.125rem;
+  font-weight: 700;
+  line-height: 1.4;
+}
+
+.rv-cards {
+  display: grid;
+  gap: var(--spacing-3);
+  list-style: none;
+  container-type: inline-size;
+}
+.rv-card {
+  position: relative;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: start;
+  min-width: 0;
+  padding: var(--spacing-2);
+  border: 1px solid var(--color-border);
+  /* The status stripe on the card's leading edge (user request). */
+  border-inline-start: 4px solid var(--st);
+  border-radius: var(--radius-container);
+  background: var(--color-background-card);
+}
+.rv-card > .rv-link {
+  grid-column: 1;
+  grid-row: 1;
+}
+.rv-card > .rv-chev {
+  grid-column: 2;
+  grid-row: 1;
+  align-self: center;
+  display: inline-flex;
+  padding-inline: 4px var(--spacing-2);
+  color: var(--color-text-secondary);
+}
+.rv-card > .rv-foot {
+  grid-column: 1 / -1;
+  grid-row: 2;
+}
+
+/* Point + status + problem. The link covers the whole card (::after);
+   only "더 보기" sits above it. */
+.rv-link {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--spacing-3);
+  min-width: 0;
+  min-height: 44px;
+  padding: 10px var(--spacing-2);
+  color: var(--color-text-primary);
+  text-decoration: none;
+}
+a.rv-link::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: var(--radius-container);
+}
+.rv-card:has(a.rv-link:hover) {
+  background: color-mix(
+    in srgb,
+    var(--color-background-muted) 55%,
+    var(--color-background-card)
+  );
+}
+.study-page a.rv-link:focus-visible {
+  outline: none;
+}
+.rv-card:has(a.rv-link:focus-visible) {
+  outline: 3px solid var(--color-accent);
+  outline-offset: 2px;
+}
+
+.rv-dot {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 36px;
+  height: 36px;
+  margin-top: 2px;
+  border-radius: 50%;
+  border: 3px solid var(--st);
+  background: var(--color-background-card);
+  color: var(--st);
+}
+.rv-card[data-status="received"] .rv-dot {
+  border-width: 2px;
+  border-style: dashed;
+}
+.rv-card[data-status="fixed"] .rv-dot {
+  background: var(--st);
+  color: var(--color-on-accent);
+}
+
+.rv-text {
+  display: grid;
+  gap: 4px;
+  flex: 1;
+  min-width: 0;
+  max-width: 46rem;
+}
+.rv-status {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px var(--spacing-2);
+  line-height: 1.35;
+}
+/* The status word on a pale tag of its own colour. */
+.rv-tag {
+  display: inline-flex;
+  align-items: center;
+  min-height: 28px;
+  padding: 0 10px;
+  border-radius: var(--radius-full);
+  border: 1px solid var(--st);
+  background: color-mix(in srgb, var(--st) 14%, var(--color-background-card));
+  color: var(--st-ink);
+  font-size: 1rem;
+  font-weight: 700;
+}
+/* The tag repeats the point's line: dashed while it waits. */
+.rv-card[data-status="received"] .rv-tag {
+  border-style: dashed;
+}
+/* Not a status: a strong neutral pill, so it never reads as one. */
+.rv-new {
+  display: inline-flex;
+  align-items: center;
+  min-height: 22px;
+  padding: 0 8px;
+  border-radius: var(--radius-full);
+  background: var(--color-text-primary);
+  color: var(--color-background-card);
+  font-size: 0.8125rem;
+  font-weight: 600;
+}
+.rv-sentence {
+  color: var(--color-text-primary);
+  font-size: 0.9375rem;
+  line-height: 1.5;
+  word-break: keep-all;
+}
+.rv-where {
+  margin-top: 4px;
+  color: var(--color-text-secondary);
+  font-size: 0.875rem;
+  font-weight: 600;
+  line-height: 1.4;
+  word-break: keep-all;
+}
+/* The problem's opening words, no answer: a quiet quote, two lines. */
+.rv-body {
+  display: block;
+  padding: 8px 12px;
+  border-radius: var(--radius-element);
+  background: var(--color-background-muted);
+  color: var(--color-text-primary);
+  font-size: 0.9375rem;
+  line-height: 1.6;
+  word-break: keep-all;
+  overflow-wrap: anywhere;
+}
+.rv-clamp {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
+}
+.rv-body .katex {
+  font-size: 1.05em;
+}
+
+/* Kind, my words, dates: under the link on a phone, on the text's line
+   (F21: 36px point + gap). */
+.rv-foot {
+  display: grid;
+  gap: 6px;
+  min-width: 0;
+  max-width: calc(46rem + 36px + var(--spacing-3));
+  padding: 2px var(--spacing-2) 8px
+    calc(36px + var(--spacing-3) + var(--spacing-2));
+  color: var(--color-text-secondary);
+  font-size: 0.875rem;
+  line-height: 1.5;
+}
+.rv .rv-foot p {
+  font-size: 0.875rem;
+  line-height: 1.5;
+}
+.rv .rv-foot p.rv-foot-title {
+  display: none;
+}
+.rv-kind {
+  color: var(--color-text-primary);
+  font-weight: 600;
+}
+.rv-desc {
+  display: grid;
+  justify-items: start;
+}
+.rv-desc p {
+  color: var(--color-text-primary);
+  white-space: pre-wrap;
+  word-break: keep-all;
+  overflow-wrap: anywhere;
+}
+.rv-desc .sep {
+  color: var(--color-text-secondary);
+}
+.rv-desc p[data-clamped="true"] {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
+}
+.study-page button.rv-more {
+  position: relative;
+  z-index: 1;
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  min-width: 44px;
+  min-height: 44px;
+  margin-block: -8px -10px;
+  margin-inline-start: -8px;
+  padding: 0 8px;
+  border: 0;
+  border-radius: var(--radius-element);
+  background: none;
+  color: var(--color-text-accent);
+  font: inherit;
+  font-weight: 600;
+}
+.study-page button.rv-more:hover {
+  background: var(--color-background-muted);
+}
+.rv-more svg {
+  transition: transform 160ms var(--ease-out);
+}
+.rv-more[aria-expanded="true"] svg {
+  transform: rotate(180deg);
+}
+/* Like 지난 기록 (F13): the "·" travels with the second date; when it
+   wraps, the "·" falls into a clipped gutter left of the line. */
+.rv .rv-dates {
+  overflow: hidden;
+}
+.rv-dates-line {
+  display: flex;
+  flex-wrap: wrap;
+  margin-inline-start: -14px;
+}
+.rv-dates .first {
+  padding-inline-start: 14px;
+}
+.rv-dates .sep {
+  display: inline-block;
+  width: 14px;
+  text-align: center;
+}
+
+/* Wide lists (≥ 760px): the question on the left, "내가 쓴 신고" on the
+   right, the arrow at the card's right edge (user 2026-12-31). */
+@container (min-width: 760px) {
+  .rv-card {
+    grid-template-columns: minmax(0, 3fr) minmax(0, 2fr) auto;
+    column-gap: var(--spacing-5);
+  }
+  .rv-card > .rv-foot {
+    grid-column: 2;
+    grid-row: 1;
+    align-self: stretch;
+    align-content: start;
+    max-width: none;
+    padding: 10px 0 10px var(--spacing-5);
+    border-inline-start: 1px solid var(--color-border);
+  }
+  .rv-card > .rv-chev {
+    grid-column: 3;
+  }
+  /* Without a link the words still take the right column. */
+  .rv-card > div.rv-link + .rv-foot {
+    grid-column: 2 / -1;
+  }
+  .rv-text {
+    max-width: none;
+  }
+  .rv .rv-foot p.rv-foot-title {
+    display: block;
+    color: var(--color-text-secondary);
+    font-size: 0.8125rem;
+    font-weight: 600;
+  }
+}
+
+/* Status screens: plain, like 지난 기록 (no alert tint behind 개념이). */
+.study-page .history-view .rv-error[role="alert"] {
+  padding: 0;
+  border-radius: 0;
+  background: none;
+  color: inherit;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .rv * {
+    transition: none !important;
+  }
+}

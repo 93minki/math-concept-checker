@@ -293,13 +293,18 @@ class SupabaseReports:
         }
 
     def list_own(self, user_id: UUID) -> list[Row]:
-        # Explicit fields avoid disclosing question-bank answers or explanations.
+        # Explicit fields avoid disclosing question-bank answers or
+        # explanations; the admin's resolution_note is not for students
+        # (plan #60 decision 1). Rows are filtered by user_id here because the
+        # Secret key skips RLS.
         rows: list[Row] = []
         while True:
             response = (
                 self.client.table("question_reports")
                 .select(
-                    "id,kind,description,status,created_at,resolved_at,diagnosis_items(stage,position,diagnoses(display_units(grade,number,name)))"
+                    "id,kind,description,status,created_at,resolved_at,question_id,"
+                    "diagnosis_items(id,stage,position,diagnoses(id,status,"
+                    "stage1_submitted_at,started_at,display_units(grade,number,name)))"
                 )
                 .eq("user_id", str(user_id))
                 .order("created_at", desc=True)
@@ -309,7 +314,99 @@ class SupabaseReports:
             page = cast(list[Row], response.data)
             rows.extend(page)
             if len(page) < 1000:
-                return rows
+                break
+        bodies = self._bodies([str(row["question_id"]) for row in rows])
+        return [
+            student_report(row, bodies.get(str(row["question_id"]))) for row in rows
+        ]
+
+    def _bodies(self, question_ids: list[str]) -> dict[str, str]:
+        """Only `questions.body`: never answers, explanations or rubrics."""
+        wanted = sorted(set(question_ids))
+        bodies: dict[str, str] = {}
+        for start in range(0, len(wanted), 200):
+            data = cast(
+                list[Row],
+                self.client.table("questions")
+                .select("id,body")
+                .in_("id", wanted[start : start + 200])
+                .execute()
+                .data,
+            )
+            bodies.update({str(q["id"]): str(q["body"]) for q in data})
+        return bodies
+
+
+EXCERPT_LENGTH = 80
+
+
+def body_excerpt(body: str, limit: int = EXCERPT_LENGTH) -> str:
+    """The problem's opening words, about `limit` characters, for "내 신고".
+
+    Whitespace runs become one space. The cut never falls inside `$…$`
+    math: a formula that does not fit is left out whole (unless it is the
+    very first thing, which is then kept whole), and "…" marks the cut.
+    Text without matching `$` pairs is cut as plain text.
+    """
+    text = " ".join(body.split())
+    if len(text) <= limit:
+        return text
+    parts = text.split("$")
+    if len(parts) % 2 == 0:
+        return text[:limit].rstrip() + "…"
+    out = ""
+    for index, part in enumerate(parts):
+        piece = f"${part}$" if index % 2 else part
+        if len(out) + len(piece) <= limit:
+            out += piece
+            continue
+        if index % 2 == 0:
+            out += part[: limit - len(out)]
+        elif not out:
+            out = piece
+        break
+    return out.rstrip() + "…"
+
+
+def student_report(row: Row, body: str | None) -> Row:
+    """One "내 신고" row: the report, where it was asked, and how to get back
+    to that question. A deleted diagnosis leaves the item null, so the link
+    fields are null too (docs/DESIGN.md 문항 오류 신고)."""
+    item = cast(Row | None, row.get("diagnosis_items"))
+    diagnosis = cast(Row | None, item.get("diagnoses") if item else None)
+    unit = cast(Row | None, diagnosis.get("display_units") if diagnosis else None)
+    status = str(diagnosis["status"]) if diagnosis else None
+    return {
+        "id": row["id"],
+        "kind": row["kind"],
+        "description": row["description"],
+        "status": row["status"],
+        "created_at": row["created_at"],
+        "resolved_at": row["resolved_at"],
+        "unit": (
+            {"grade": unit["grade"], "number": unit["number"], "name": unit["name"]}
+            if unit
+            else None
+        ),
+        "stage": item["stage"] if item else None,
+        "position": item["position"] if item else None,
+        "diagnosis_item_id": item["id"] if item and diagnosis else None,
+        "diagnosis": (
+            {
+                "id": diagnosis["id"],
+                "status": status,
+                "finished": status == "completed"
+                or (
+                    status == "aborted"
+                    and diagnosis.get("stage1_submitted_at") is not None
+                ),
+                "started_at": diagnosis["started_at"],
+            }
+            if diagnosis
+            else None
+        ),
+        "body_excerpt": body_excerpt(body) if body is not None else None,
+    }
 
 
 @lru_cache

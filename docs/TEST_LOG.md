@@ -801,3 +801,39 @@
 - 원인 분류: 테스트 오류
 - 원인: 새로 넣은 화살표·아이콘 검사가 접힌(hidden) 영역 안의 줄과 점까지 골라 크기를 재려다 기다리다 끝났다.
 - 해결: 보이는 요소(`:visible`)만 고르도록 고쳤다. 다시 돌려도 같은 시간 초과가 나서 줄을 확인하니, "기본 이해" 점은 반 채운 원이라 아이콘(svg)이 없었다. 아이콘이 있는 점(`:has(svg)`)만 재도록 고쳤다.
+
+### 2026-12-31 — backend/tests/test_question_reports.py, test_diagnoses.py (수집 오류)
+- 작업: 내 신고 크리틱 반영(#60), F-12
+- 증상: `NameError: name 'SupabaseReports' is not defined` (`app/question_reports.py` 165행), 두 파일 모두 수집 중 오류.
+- 원인 분류: 기타 (편집 실수)
+- 원인: `list_own`을 바꾸는 편집 스크립트가 파일의 첫 `def list_own`(Protocol의 선언)부터 `@lru_cache`까지를 바꿔 `SupabaseReports` 클래스 전체를 지웠다. 같은 이름의 메서드가 Protocol과 구현에 둘 다 있다.
+- 해결: `git show HEAD:`의 원본에서 구현 쪽 `list_own`만 바꿔 다시 썼다. 다시 돌려 20개 통과.
+
+### 2026-12-31 — frontend vitest: solve-header.test.tsx, diagnosis-flow.test.tsx, reports.test.tsx, report-button.test.tsx
+- 작업: 내 신고 크리틱 반영(#60), F-12, F-06, F-08
+- 증상: 6건 — 제목 "기본 문제"/"1번 · 기본 문제", 글자 "1단계 · 2번"을 찾지 못함, `report-button`의 기본 내보내기 없음, "정답" 글자가 여럿.
+- 원인 분류: 테스트 오류 (의도한 사양 변경을 테스트가 아직 모름 + 질의 범위)
+- 원인: 위치 표기를 "기본 문제 3번"으로 통일(F12)하고 신고 버튼·대화 상자를 나눴는데 테스트는 이전 문구·모양을 검사했다. 새 대화 상자 테스트의 "정답 비노출" 질의를 `exact: false`로 바꿔 안내 문장 "글·보기·정답·그림"과 유형 "보기·정답 오류"까지 잡았다.
+- 해결: 테스트를 새 표기로 고치고, "정답" 질의는 원래처럼 정확히 "정답"인 글자만 찾게 되돌렸다.
+
+### 2026-12-31 — frontend/src/app/(protected)/reports/reports.test.tsx:불러오지 못하면 다시 시도할 수 있다
+- 작업: 내 신고 크리틱 반영(#60), F-12
+- 증상: `findByRole("alert")` 안에서 "신고 목록을 불러오지 못했어요"를 찾지 못함.
+- 원인 분류: 테스트 오류
+- 원인: Astryx가 늘 두는 화면 읽기용 알림 영역(`data-astryx-live-region`, `role="alert"`)이 먼저 잡혔다.
+- 해결: 제목 글자를 찾고 그 글자를 감싼 `role="alert"`(`.rv-error`)를 확인하도록 고쳤다.
+
+### 2026-12-31 — frontend/e2e/reports.spec.tsx:내 신고 카드는 넘치지 않고 상태 넷이 색과 모양으로 갈리며 대비를 지킨다
+- 작업: 내 신고 크리틱 반영(#60), F-12
+- 증상: ① 날짜 줄 검사 `expected true` 4건(데스크톱·모바일) ② 모바일 "더 보기" 위 요소 검사 `expected true` 2건.
+- 원인 분류: 테스트 오류
+- 원인: ① "·"(inline-block)와 날짜(inline)의 윗변을 비교해 같은 줄이어도 2px 넘게 달랐다. ② 360px에서 "더 보기"가 첫 화면 아래에 있어 `elementFromPoint`가 아무것도 돌려주지 않았다.
+- 해결: ① 세로 가운데를 비교하고, 줄이 바뀌면 "·"가 잘린 칸에 있는지 본다. ② 재기 전에 버튼을 화면 안으로 스크롤한다.
+
+### 2026-12-31 — frontend/e2e/alert-contrast.spec.tsx:dark 학습 지도 오류 안내는 4.5:1 이상이다
+- 작업: 내 신고 크리틱 반영(#60) F4, F-04
+- 증상: `학습 지도 240,240,249 on 224,189,184` 대비 1.53 (4.5 이상이어야 함).
+- 원인 분류: 기타 (공통 스타일이 상태 화면에 닿음)
+- 원인: 학습 지도의 단원 불러오기 실패 화면(`.units-error`, 개념이 `StatusScreen`)이 공통 `[role="alert"]` 분홍 바탕을 그대로 받았고, 안의 Astryx 제목은 다크 글자색(#f0f0f9)이라 다크 분홍(#e0bdb8) 위에서 읽히지 않았다. 지난 기록(`.hv-error`)은 같은 문제를 이미 바탕을 빼서 피했었다.
+- 해결: `.units-error`도 바탕·여백을 빼서 지난 기록·내 신고와 같은 평범한 상태 화면으로 했다(`learning-map.css`).
+

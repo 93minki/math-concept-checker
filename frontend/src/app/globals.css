@@ -252,8 +252,10 @@ h4:not(.astryx-heading) {
   color: var(--color-text-secondary);
   cursor: not-allowed;
 }
+/* Plan #60 F4: the text token paired with the tint (dark mode was
+   #f7dbd7 on #e0bdb8, 1.32:1). */
 [role="alert"]:not(:has(.astryx-banner)):not(.astryx-banner *) {
-  color: var(--color-text-error);
+  color: var(--color-on-error-muted);
   background: var(--color-error-muted);
   border-radius: var(--radius-container);
   padding: 12px;
@@ -319,6 +321,13 @@ h4:not(.astryx-heading) {
   color: var(--color-text-secondary);
   font-size: 0.9375rem;
   word-break: keep-all;
+}
+.diagnosis-stage-row,
+.diagnosis-stage-end {
+  min-width: 0;
+}
+.diagnosis-stage-end {
+  margin-inline-start: auto;
 }
 .diagnosis-stage {
   align-self: flex-start;
@@ -770,8 +779,7 @@ h4:not(.astryx-heading) {
 .reports-rows {
   display: grid;
 }
-.reports-admin-row,
-.reports-student-row {
+.reports-admin-row {
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto;
   align-items: center;
@@ -794,8 +802,7 @@ h4:not(.astryx-heading) {
   gap: var(--spacing-2);
   min-width: 0;
 }
-.reports-row-main h2,
-.reports-student-row h2 {
+.reports-row-main h2 {
   font-size: 1rem;
 }
 .reports-row-meta {
@@ -818,9 +825,6 @@ h4:not(.astryx-heading) {
   background: var(--color-background-card);
   color: var(--color-text-secondary);
   font-size: 0.875rem;
-}
-.reports-student-row > p {
-  grid-column: 1 / -1;
 }
 .report-description {
   white-space: pre-wrap;
@@ -1053,29 +1057,48 @@ h4:not(.astryx-heading) {
   margin: 0;
   accent-color: var(--color-accent);
 }
-.report-form {
+/* Report dialog (F-12, plan #60, mockup experiments/reports-mockups/
+   dialog.html). */
+.report-form,
+.report-body {
   display: grid;
-  gap: var(--spacing-2);
+  align-content: start;
+  gap: var(--spacing-3);
+  min-width: 0;
 }
+.report-intro {
+  font-size: 0.9375rem;
+  line-height: 1.55;
+  word-break: keep-all;
+}
+.report-intro strong {
+  font-weight: 600;
+}
+/* F20: five chips in even columns (3 + 2 at 520px, 2 + 2 + 1 on a phone). */
 .report-kind-grid {
-  display: flex;
-  flex-wrap: wrap;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(8.75rem, 1fr));
   gap: var(--spacing-2);
+  margin: 0;
   border: 0;
-  padding: 0 0 var(--spacing-3);
+  padding: 0;
 }
 .report-kind-grid legend {
   padding-bottom: var(--spacing-2);
+  font-size: 0.9375rem;
   font-weight: 700;
 }
 .report-kind-option {
   display: flex;
   align-items: center;
   gap: var(--spacing-2);
+  min-width: 0;
   min-height: var(--size-element-lg);
   padding: var(--spacing-2) var(--spacing-3);
   border: 1px solid var(--color-border);
   border-radius: var(--radius-element);
+  font-size: 0.9375rem;
+  word-break: keep-all;
   cursor: pointer;
 }
 .report-kind-option:has(input:checked) {
@@ -1086,20 +1109,139 @@ h4:not(.astryx-heading) {
 .report-kind-option input {
   accent-color: var(--color-accent);
 }
+.report-field {
+  display: grid;
+  gap: 6px;
+  min-width: 0;
+}
+.report-field label {
+  font-size: 0.9375rem;
+  font-weight: 700;
+}
+.report-field label small {
+  color: var(--color-text-secondary);
+  font-size: inherit;
+  font-weight: 400;
+}
+/* F19: the privacy note sits under the label, above the box. */
+.report-hint-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 2px var(--spacing-3);
+}
+.report-hint {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--color-text-secondary);
+  font-size: 0.875rem;
+  word-break: keep-all;
+}
+.report-hint svg {
+  flex: none;
+}
 .report-counter {
-  justify-self: end;
+  margin-inline-start: auto;
+  color: var(--color-text-secondary);
+  font-size: 0.875rem;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.report-form textarea {
+  height: 6.5rem;
+  min-height: 6.5rem;
+  line-height: 1.5;
+  resize: none;
+}
+.report-error {
+  font-size: 0.9375rem;
+  word-break: keep-all;
+}
+.report-footer {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: var(--spacing-2) var(--spacing-3);
+  width: 100%;
+}
+/* F22: why "보내기" does not work yet. */
+.report-why {
+  flex: 1 1 10rem;
+  color: var(--color-text-secondary);
+  font-size: 0.875rem;
+  word-break: keep-all;
+}
+.report-buttons {
+  display: flex;
+  gap: var(--spacing-2);
+  margin-inline-start: auto;
+}
+/* Neutral notice (already reported, F8) and the sent screen (F9). */
+.report-note {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: 4px var(--spacing-3);
+  padding: var(--spacing-3);
+  border-radius: var(--radius-element);
+  background: var(--color-background-muted);
+}
+.report-note > svg {
+  grid-row: span 3;
+  margin-top: 2px;
+  color: var(--color-text-secondary);
+}
+.report-note > :not(svg) {
+  grid-column: 2;
+}
+.report-note h3 {
+  font-size: 1rem;
+  font-weight: 700;
+}
+.report-note p {
+  font-size: 0.9375rem;
+  line-height: 1.5;
+  word-break: keep-all;
+}
+.report-note .report-note-state {
   color: var(--color-text-secondary);
   font-size: 0.875rem;
 }
-.report-success {
-  display: flex;
-  align-items: center;
-  gap: var(--spacing-3);
-  padding: var(--spacing-4) 0;
+.report-note .report-note-state strong {
+  color: var(--color-text-primary);
 }
-.report-success svg {
+.report-done {
+  background: var(--color-accent-muted);
+}
+.report-done > svg {
   color: var(--color-text-accent);
-  flex: none;
+}
+.report-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  justify-self: start;
+  min-height: 44px;
+  color: var(--color-text-accent);
+  font-weight: 600;
+  text-underline-offset: 3px;
+}
+/* The small entry button (F11): ghost, 44px high, 14px label. */
+.astryx-button.report-entry {
+  padding-inline: 10px;
+  color: var(--color-text-secondary);
+  font-size: 0.875rem;
+}
+.astryx-button.report-entry[data-reported] {
+  color: var(--color-text-primary);
+  font-weight: 600;
+}
+.report-sheet-foot {
+  display: flex;
+  justify-content: flex-end;
+  margin-top: calc(-1 * var(--spacing-2));
 }
 @media (max-width: 899px) {
   .reports-detail-layout,
@@ -1121,15 +1263,11 @@ h4:not(.astryx-heading) {
     font-size: 0.75rem;
     padding: var(--spacing-1);
   }
-  .reports-admin-row,
-  .reports-student-row {
+  .reports-admin-row {
     grid-template-columns: minmax(0, 1fr);
   }
   .reports-row-meta {
     justify-items: start;
-  }
-  .reports-student-row > p {
-    grid-column: auto;
   }
 }
 

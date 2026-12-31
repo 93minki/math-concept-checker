@@ -79,6 +79,14 @@ class Question(QuestionSlot):
     hard_condition_reason: str | None = None
 
 
+class OpenReport(BaseModel):
+    """The user's own report on a question that is not handled yet (the
+    same rule as the 409 on a second report)."""
+
+    status: Literal["received", "in_review"]
+    created_at: datetime
+
+
 class Diagnosis(BaseModel):
     id: UUID
     user_id: UUID

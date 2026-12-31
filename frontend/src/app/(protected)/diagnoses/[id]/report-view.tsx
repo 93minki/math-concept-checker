@@ -8,7 +8,7 @@ import { List, ListItem } from "@astryxdesign/core/List";
 import { Text } from "@astryxdesign/core/Text";
 import { VStack } from "@astryxdesign/core/VStack";
 import { useRouter } from "next/navigation";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { MathText } from "@/components/math-text";
 import { ProblemText } from "@/components/problem-text";
 import { Figure } from "@/components/figure";
@@ -24,14 +24,29 @@ import Notice from "./notice";
 import StatusScreen from "@/components/status-screen";
 import { ChoiceNumber } from "@/components/choice-number";
 import ReportSummary from "./report-summary";
-import ReportButton from "@/components/report-button";
+import {
+  ReportButton,
+  ReportDialog,
+  useReportDialog,
+  type ReportTarget,
+} from "@/components/report-button";
+import { positionLabel, stageTitle } from "@/lib/report-format";
 
-export default function ReportView({ diagnosis }: { diagnosis: Diagnosis }) {
+export default function ReportView({
+  diagnosis,
+  focusItem = null,
+}: {
+  diagnosis: Diagnosis;
+  /** `?item=`: open its group at it, scroll to it and focus it (plan #60). */
+  focusItem?: number | null;
+}) {
   const router = useRouter();
   const [items, setItems] = useState(diagnosis.items);
   const [report, setReport] = useState<Report | null>(null);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(true);
+  // F16: one report dialog for the whole page.
+  const reports = useReportDialog();
   const load = useCallback(async () => {
     setBusy(true);
     setError("");
@@ -85,10 +100,19 @@ export default function ReportView({ diagnosis }: { diagnosis: Diagnosis }) {
         const group = items.filter((item) => item.stage === stage);
         return (
           group.length > 0 && (
-            <ResultGroup key={stage} items={group} stage={stage} />
+            <ResultGroup
+              key={stage}
+              items={group}
+              stage={stage}
+              focusItem={focusItem}
+              ready={!busy}
+              reportOf={reports.reportOf}
+              onReport={reports.openFor}
+            />
           )
         );
       })}
+      <ReportDialog place="result" {...reports.dialog} />
     </VStack>
   );
 }
@@ -96,13 +120,38 @@ export default function ReportView({ diagnosis }: { diagnosis: Diagnosis }) {
 function ResultGroup({
   items,
   stage,
+  focusItem,
+  ready,
+  reportOf,
+  onReport,
 }: {
   items: Diagnosis["items"];
   stage: number;
+  focusItem: number | null;
+  /** The report above has loaded, so the page no longer moves. */
+  ready: boolean;
+  reportOf: ReturnType<typeof useReportDialog>["reportOf"];
+  onReport: (target: ReportTarget) => void;
 }) {
-  const [index, setIndex] = useState(0);
+  const asked = items.findIndex((value) => value.id === focusItem);
+  const [index, setIndex] = useState(asked >= 0 ? asked : 0);
   const item = items[Math.min(index, items.length - 1)];
-  const title = stage === 1 ? "기본 문제" : "심화 문제";
+  const title = stageTitle(stage);
+  const cardRef = useRef<HTMLDivElement>(null);
+  const focused = useRef(false);
+  useEffect(() => {
+    if (!ready || asked < 0 || focused.current) return;
+    focused.current = true;
+    const heading = cardRef.current?.querySelector<HTMLElement>("h4");
+    if (!heading) return;
+    heading.setAttribute("tabindex", "-1");
+    // Room above it for the phone header and this group's title and
+    // "1 / 9" row, so the heading is not flush against the top edge.
+    heading.style.scrollMarginTop = "6rem";
+    heading.scrollIntoView?.({ block: "start" });
+    heading.focus({ preventScroll: true });
+  }, [ready, asked]);
+  const openReport = reportOf(item.id, item.open_report);
   return (
     <VStack as="section" gap={4}>
       <HStack gap={2} hAlign="between" vAlign="center" wrap="wrap">
@@ -123,23 +172,20 @@ function ResultGroup({
           />
         </HStack>
       </HStack>
-      <Card key={item.id}>
+      <Card key={item.id} ref={cardRef}>
         <VStack gap={4}>
-          <HStack gap={2} hAlign="between" vAlign="center" wrap="wrap">
+          <HStack gap={2} vAlign="center" wrap="wrap">
             <Heading level={4}>
-              {index + 1}번 · {item.stage === 1 ? "기본 문제" : "심화 문제"}
+              {positionLabel(item.stage, item.position)}
             </Heading>
-            <HStack gap={2} vAlign="center" wrap="wrap">
-              <ReportButton key={item.id} itemId={item.id} />
-              {item.result ? (
-                <Badge
-                  label={item.result.passed ? "맞았어요" : "틀렸어요"}
-                  variant={item.result.passed ? "success" : "error"}
-                />
-              ) : (
-                <Badge label="풀지 않은 문제" variant="neutral" />
-              )}
-            </HStack>
+            {item.result ? (
+              <Badge
+                label={item.result.passed ? "맞았어요" : "틀렸어요"}
+                variant={item.result.passed ? "success" : "error"}
+              />
+            ) : (
+              <Badge label="풀지 않은 문제" variant="neutral" />
+            )}
           </HStack>
           <div className="problem-sheet stack">
             <div className="question">
@@ -177,6 +223,20 @@ function ResultGroup({
                 })}
               </div>
             )}
+          </div>
+          {/* F11: under the problem, away from the grading badge. */}
+          <div className="report-sheet-foot">
+            <ReportButton
+              reported={!!openReport}
+              onClick={() =>
+                onReport({
+                  itemId: item.id,
+                  stage: item.stage,
+                  position: item.position,
+                  openReport,
+                })
+              }
+            />
           </div>
           {item.question_type !== "multiple_choice" && (
             <VStack gap={2}>

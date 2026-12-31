@@ -1,4 +1,5 @@
 import type { Figure } from "@/lib/figures";
+import type { OpenReport } from "@/lib/reports-api";
 
 import { publicEnv } from "@/lib/env";
 import { createClient } from "@/lib/supabase/client";
@@ -64,6 +65,8 @@ export type Item = {
     figure: Figure | null;
   }[];
   answer: Answer | null;
+  /** The user's unhandled report on this question, for "신고함" (plan #60). */
+  open_report?: OpenReport | null;
 };
 export type Diagnosis = {
   id: string;
