@@ -148,7 +148,7 @@ for (const theme of ["light", "dark"] as const) {
     await page.locator(".choice").first().click();
     await expect(page.locator(".choice").first()).toHaveCSS(
       "background-color",
-      "rgb(232, 242, 255)",
+      "rgb(241, 237, 252)",
     );
     expect(
       await page.evaluate(
@@ -318,6 +318,6 @@ test("보기 번호와 첫 줄 정렬 및 키보드 선택", async ({ page }) =>
   await expect(radios.nth(1)).toBeChecked();
   await expect(choices.nth(1).locator(".choice-number")).toHaveCSS(
     "background-color",
-    "rgb(21, 89, 168)",
+    "rgb(103, 68, 197)",
   );
 });

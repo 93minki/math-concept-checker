@@ -5,67 +5,80 @@ afterEach(cleanup);
 test.each([
   [1, "기본 문제 2번"],
   [2, "심화 문제 2번"],
-])("%i단계와 진행 상태를 표시한다", (stage, label) => {
-  render(
-    <section>
+])(
+  "%i단계 머리는 단원을 작은 줄, 문제 번호를 제목으로 보인다",
+  (stage, label) => {
+    render(
       <SolveHeader
         unit="문자의 사용과 식"
         stage={stage}
-        index={1}
+        position={2}
         total={9}
-        status={<span role="status">저장됨</span>}
-      />
-    </section>,
-  );
-  expect(screen.getByText(`${stage}단계 ·`, { exact: false })).toBeTruthy();
-  expect(
-    screen.getByRole("heading", { level: 1, name: "문자의 사용과 식" }),
-  ).toBeTruthy();
-  expect(screen.getByRole("heading", { name: label })).toBeTruthy();
-  expect(screen.getByText("2 / 9").closest("section")).toBeTruthy();
-  expect(
-    screen
-      .getByRole("progressbar", { name: "전체 9문제 중 2번째 문제" })
-      .getAttribute("aria-valuenow"),
-  ).toBe("2");
-  expect(screen.getByRole("status").textContent).toBe("저장됨");
-});
+        answered={4}
+      />,
+    );
+    const unit = screen.getByRole("heading", {
+      level: 1,
+      name: "문자의 사용과 식",
+    });
+    expect(unit.parentElement!.textContent).toBe(
+      `문자의 사용과 식·${stage}단계`,
+    );
+    // " / 9" is for eyes only; the heading's name is the question.
+    const title = screen.getByRole("heading", { level: 2, name: label });
+    expect(title.textContent).toBe(`${label} / 9`);
+    expect(title.getAttribute("tabindex")).toBe("-1");
+  },
+);
 
-test("신고 버튼은 제목 줄이 아니라 진행 표시 옆에 있다", () => {
+test("진행 막대는 지금 위치가 아니라 답한 문제 수다 (F7)", () => {
   render(
-    <SolveHeader
-      unit="문자의 사용과 식"
-      stage={1}
-      index={2}
-      position={3}
-      total={20}
-      status={<span role="status" />}
-      action={<button type="button">오류 신고</button>}
-    />,
+    <SolveHeader unit="식" stage={1} position={1} total={16} answered={3} />,
   );
-  expect(screen.getByRole("heading", { name: "기본 문제 3번" })).toBeTruthy();
-  const row = screen.getByText("3 / 20").parentElement!;
-  expect(row.contains(screen.getByRole("button", { name: "오류 신고" }))).toBe(
-    true,
-  );
-  const title = screen.getByRole("heading", { level: 1 });
-  expect(title.parentElement!.contains(row)).toBe(true);
-  expect(title.contains(row)).toBe(false);
+  const bar = screen.getByRole("progressbar", { name: "답한 문제" });
+  expect(bar.getAttribute("aria-valuenow")).toBe("3");
+  expect(bar.getAttribute("aria-valuemax")).toBe("16");
+  expect(bar.getAttribute("aria-valuetext")).toBe("16문제 중 3개 답함");
+  expect(screen.getByText(/16문제 중/).textContent).toBe("16문제 중 3개 답함");
 });
 
-test("이미 답한 문제가 있어도 첫 문제에서는 막대가 1/9이다", () => {
+test("신고 버튼은 문제 제목 줄에 있다", () => {
   render(
     <SolveHeader
       unit="식"
       stage={1}
-      index={0}
-      total={9}
-      status={<span role="status" />}
+      position={3}
+      total={20}
+      answered={0}
+      action={<button type="button">오류 신고</button>}
     />,
   );
-  const bar = screen.getByRole("progressbar", {
-    name: "전체 9문제 중 1번째 문제",
-  });
-  expect(bar.getAttribute("aria-valuenow")).toBe("1");
-  expect(bar.getAttribute("aria-valuemax")).toBe("9");
+  const row = screen.getByRole("heading", {
+    name: "기본 문제 3번",
+  }).parentElement!;
+  expect(row.contains(screen.getByRole("button", { name: "오류 신고" }))).toBe(
+    true,
+  );
+});
+
+test("개념 체크를 다 쓴 날은 머리에 미리 안내한다 (F24)", () => {
+  const { rerender } = render(
+    <SolveHeader unit="식" stage={1} position={1} total={4} answered={0} />,
+  );
+  expect(screen.queryByText(/오늘은 풀어 두기만 돼요/)).toBeNull();
+  rerender(
+    <SolveHeader
+      unit="식"
+      stage={1}
+      position={1}
+      total={4}
+      answered={0}
+      quotaZero
+    />,
+  );
+  expect(
+    screen.getByText(
+      "오늘은 풀어 두기만 돼요 · 내일 0시부터 제출할 수 있어요.",
+    ),
+  ).toBeTruthy();
 });

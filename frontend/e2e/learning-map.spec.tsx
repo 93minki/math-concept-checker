@@ -11,7 +11,8 @@ import LearningMap, {
   type UnitActions,
 } from "../src/app/(protected)/learning-map";
 import {
-  PhoneNav,
+  PhoneHeader,
+  PhoneTabBar,
   accountItem,
   studentItems,
 } from "../src/app/(protected)/home-actions";
@@ -309,11 +310,7 @@ for (const theme of ["light", "dark"] as const) {
         page,
         renderToStaticMarkup(
           <div className="protected-layout">
-            <PhoneNav
-              items={[...studentItems, accountItem]}
-              home="/"
-              pathname="/"
-            />
+            <PhoneHeader home="/" />
             <div className="protected-content">
               <main className="study-page home-page">
                 <Summary units={units} grade="중2" quota={null} />
@@ -321,6 +318,7 @@ for (const theme of ["light", "dark"] as const) {
                 <p id="page-end">끝</p>
               </main>
             </div>
+            <PhoneTabBar items={[...studentItems, accountItem]} pathname="/" />
           </div>,
         ),
         theme,
@@ -385,11 +383,7 @@ for (const theme of ["light", "dark"] as const) {
         page,
         renderToStaticMarkup(
           <div className="protected-layout">
-            <PhoneNav
-              items={[...studentItems, accountItem]}
-              home="/"
-              pathname="/"
-            />
+            <PhoneHeader home="/" />
             <div className="protected-content">
               <main className="study-page home-page">
                 <section className="stack unit-selection">
@@ -430,6 +424,7 @@ for (const theme of ["light", "dark"] as const) {
                 </section>
               </main>
             </div>
+            <PhoneTabBar items={[...studentItems, accountItem]} pathname="/" />
           </div>,
         ),
         theme,

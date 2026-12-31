@@ -1,5 +1,11 @@
 import { expect, test, type Locator, type Page } from "@playwright/test";
-import { login, noHorizontalOverflow, requiredEnv, unitName } from "./helpers";
+import {
+  login,
+  noHorizontalOverflow,
+  requiredEnv,
+  unitGrade,
+  unitName,
+} from "./helpers";
 
 function unitNode(page: Page) {
   return page.getByRole("button", {
@@ -15,6 +21,7 @@ async function start(page: Page) {
       response.url().endsWith("/diagnoses") &&
       response.request().method() === "POST",
   );
+  await page.getByRole("tab", { name: unitGrade, exact: true }).click();
   const node = unitNode(page);
   await expect(node).toBeVisible();
   const rows = page.locator(".learning-row");
@@ -53,12 +60,19 @@ async function start(page: Page) {
   await expect(page).toHaveURL(/\/diagnoses\/[0-9a-f-]+$/);
   await expect(page.locator(".question")).toBeVisible();
 }
+/** "기본 문제 3번 / 16": the question title (plan #64), as "3 / 16". */
 function progress(page: Page) {
-  return page.locator("section p").filter({ hasText: /^\d+\s*\/\s*\d+$/ });
+  return page.locator("#sv-question-title");
+}
+async function position(page: Page) {
+  const text = await progress(page).innerText();
+  const match = text.match(/(\d+)번\s*\/\s*(\d+)$/);
+  if (!match) throw new Error(`문제 번호를 읽지 못했어요: ${text}`);
+  return `${match[1]} / ${match[2]}`;
 }
 async function countQuestions(page: Page) {
-  await expect(progress(page)).toHaveText(/^1\s*\/\s*\d+$/);
-  const match = (await progress(page).innerText()).match(/^1\s*\/\s*(\d+)$/);
+  await expect(progress(page)).toHaveText(/ 1번\s*\/\s*\d+$/);
+  const match = (await position(page)).match(/^1 \/ (\d+)$/);
   if (!match) throw new Error("문제 수를 읽지 못했어요");
   const count = Number(match[1]);
   expect(count).toBeGreaterThan(0);
@@ -75,7 +89,9 @@ async function solve(page: Page) {
   const bodies: string[] = [];
   const answerTypes: ("choice" | "written")[] = [];
   for (let i = 0; i < count; i++) {
-    await expect(progress(page)).toHaveText(`${i + 1} / ${count}`);
+    await expect(progress(page)).toHaveText(
+      new RegExp(` ${i + 1}번\\s*/\\s*${count}$`),
+    );
     await noHorizontalOverflow(page);
     // Fractions (\dfrac) in the body or choices must not get a vertical
     // scrollbar or be clipped (2026-11-11 manual check).
@@ -130,7 +146,9 @@ async function submit(page: Page, stage: 1 | 2) {
       response.request().method() === "POST",
   );
   await page.getByRole("button", { name: "제출하기", exact: true }).click();
-  const dialog = page.getByRole("dialog", { name: "제출 확인" });
+  const dialog = page.getByRole("dialog", {
+    name: stage === 1 ? "기본 문제를 제출할까요?" : "심화 문제를 제출할까요?",
+  });
   await expect(dialog).toBeInViewport();
   await dialog.getByRole("button", { name: "제출할게요" }).click();
   const response = await waiting;
@@ -139,6 +157,11 @@ async function submit(page: Page, stage: 1 | 2) {
 }
 
 async function openHistory(page: Page, diagnosisId: string) {
+  // A phone hides the tab bar while the written answer has focus (plan #64
+  // F17, the keyboard is up), so close it first as a student would.
+  await page.evaluate(() =>
+    (document.activeElement as HTMLElement | null)?.blur(),
+  );
   // The solve screen dropped its own link; the shared header carries it.
   const link = page
     .getByRole("navigation", { name: "주 메뉴" })
@@ -174,11 +197,11 @@ test("진단을 이어 풀고 리포트를 확인한 뒤 다른 변형을 받는
   await noHorizontalOverflow(page);
   await start(page);
   const first = await solve(page);
-  await page.getByRole("link", { name: "← 단원 선택으로" }).click();
+  await page.getByRole("link", { name: "단원 선택으로", exact: true }).click();
   await unitNode(page).click();
   await noHorizontalOverflow(page);
   await unitPanel(page).getByRole("link", { name: "이어서 풀기" }).click();
-  await expect(progress(page)).toHaveText(/^1\s*\/\s*\d+$/);
+  await expect(progress(page)).toHaveText(/ 1번\s*\/\s*\d+$/);
   for (let i = 0; i < first.answerTypes.length; i++) {
     await noHorizontalOverflow(page);
     if (first.answerTypes[i] === "choice")
@@ -190,13 +213,14 @@ test("진단을 이어 풀고 리포트를 확인한 뒤 다른 변형을 받는
   }
   const submitted = await submit(page, 1);
   if (submitted.status === "stage2") {
-    const notice = page.getByText(
-      /기본 문제를 잘 풀었어요\. 심화 문제 \d+개를 풀어 볼까요\?/,
-    );
-    await expect(notice).toBeInViewport();
+    // Plan #64 F10: the passed card, then "심화 시작".
+    const passed = page.getByRole("heading", { name: "기본 문제 통과!" });
+    await expect(passed).toBeInViewport();
+    await expect(passed).toBeFocused();
+    await page.getByRole("button", { name: "심화 시작" }).click();
     await expect(
       page.getByRole("heading", { name: /^심화 문제 \d+번$/ }),
-    ).toBeVisible();
+    ).toBeFocused();
     await solve(page);
     expect((await submit(page, 2)).status).toBe("completed");
   } else expect(submitted.status).toBe("completed");
@@ -243,7 +267,7 @@ test("진단을 이어 풀고 리포트를 확인한 뒤 다른 변형을 받는
   await expect(
     menu.getByRole("link", { name: "지난 기록", exact: true }),
   ).toHaveAttribute("aria-current", "page");
-  await page.getByRole("link", { name: "← 지난 기록" }).click();
+  await page.locator("a.sv-back", { hasText: "지난 기록" }).click();
   await expect(page).toHaveURL(/\/history$/);
   await expect(
     page.locator(`.hv-cards a[href="/diagnoses/${finishedId}"]`),
@@ -253,7 +277,7 @@ test("진단을 이어 풀고 리포트를 확인한 뒤 다른 변형을 받는
   await start(page);
   for (let i = 0; i < first.bodies.length; i++) {
     await expect(progress(page)).toHaveText(
-      `${i + 1} / ${first.bodies.length}`,
+      new RegExp(` ${i + 1}번\\s*/\\s*${first.bodies.length}$`),
     );
     await noHorizontalOverflow(page);
     expect(await page.locator(".question").innerText()).not.toBe(
@@ -281,5 +305,5 @@ test("진단을 이어 풀고 리포트를 확인한 뒤 다른 변형을 받는
   ).toHaveAttribute("href", `/diagnoses/${runningId}`);
   await running.click();
   await expect(page).toHaveURL(new RegExp(`/diagnoses/${runningId}$`));
-  await expect(progress(page)).toHaveText(/^1\s*\/\s*\d+$/);
+  await expect(progress(page)).toHaveText(/ 1번\s*\/\s*\d+$/);
 });

@@ -1,12 +1,8 @@
 "use client";
-import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
-import { Dialog, DialogHeader } from "@astryxdesign/core/Dialog";
 import { HStack } from "@astryxdesign/core/HStack";
-import { Layout, LayoutContent, LayoutFooter } from "@astryxdesign/core/Layout";
-import { Link } from "@astryxdesign/core/Link";
-import { Text } from "@astryxdesign/core/Text";
-import { VStack } from "@astryxdesign/core/VStack";
+import { InternationalizationProvider } from "@astryxdesign/core/i18n";
+import koKR from "@astryxdesign/core/locales/ko-KR.generated.js";
 import { useRouter } from "next/navigation";
 import {
   useCallback,
@@ -15,8 +11,6 @@ import {
   useRef,
   useState,
 } from "react";
-import { ProblemText } from "@/components/problem-text";
-import { Figure } from "@/components/figure";
 import {
   ApiError,
   authRedirect,
@@ -34,37 +28,80 @@ import {
 } from "@/lib/diagnosis-api";
 import { publicEnv } from "@/lib/env";
 import { createClient } from "@/lib/supabase/client";
-import Notice from "./notice";
 import StatusScreen from "@/components/status-screen";
 import ReportView from "./report-view";
-import SolveHeader from "./solve-header";
-import { ChoiceNumber } from "@/components/choice-number";
+import SolveHeader, { SolveContext } from "./solve-header";
+import {
+  BackLink,
+  ClosedAlert,
+  GradingDialog,
+  InlineError,
+  LoadFailureScreen,
+  PassCard,
+  QuestionNav,
+  QuestionSheet,
+  SaveAlert,
+  SolveActions,
+  StopDialog,
+  SubmitDialog,
+  hintText,
+  type Chip,
+  type LoadFailure,
+  type SaveFailure,
+  type SaveState,
+} from "./solve-parts";
 import {
   ReportButton,
   ReportDialog,
   useReportDialog,
 } from "@/components/report-button";
 import { itemParam } from "@/lib/report-format";
-import { quotaName } from "@/lib/stage-names";
 import { reportHeadLine } from "@/lib/history-format";
 import { siteName } from "@/lib/site";
 import { setNavSection } from "@/lib/nav-section";
 import { cameFromHistory, cameFromReports } from "@/lib/history-return";
 
-type SaveState = "idle" | "saving" | "saved" | "error";
 const initialAnswer = (item: Item): AnswerInput =>
   item.question_type === "multiple_choice"
     ? { selected_choice: item.answer?.selected_choice ?? 0 }
     : { written_text: item.answer?.written_text ?? "" };
-const answered = (answer: AnswerInput) =>
-  "selected_choice" in answer
+const answered = (answer: AnswerInput | undefined) =>
+  !!answer &&
+  ("selected_choice" in answer
     ? answer.selected_choice > 0
-    : answer.written_text.trim().length > 0;
-const saveStatusLabel = (state: SaveState | undefined) => {
-  if (state === "saving") return "저장 중…";
-  if (state === "saved") return "저장됨";
-  return "";
+    : answer.written_text.trim().length > 0);
+const failureOf = (error: unknown): SaveFailure =>
+  error instanceof ApiError ? "server" : "offline";
+/** 409 on a save: "Stage is not accepting answers" (router.py save_answer). */
+const isClosedSave = (error: unknown) =>
+  error instanceof ApiError && error.status === 409;
+const codeOf = (error: unknown) =>
+  error instanceof ApiError &&
+  error.detail &&
+  typeof error.detail === "object" &&
+  "code" in error.detail
+    ? String(error.detail.code)
+    : null;
+
+// Astryx strings in Korean: a loading button reads "로드 중" instead of
+// "Loading" (plan #64 F18), with the app's own word.
+const messages = { "ko-KR": koKR };
+const overrides = {
+  "ko-KR": { "@astryx.button.loading": "처리하고 있어요" },
 };
+
+/** Submit errors, by what the server said (router.py `_submit`). */
+function submitErrorText(error: unknown, limit: number) {
+  if (isDailyLimit(error)) return quotaMessage(limit);
+  if (!(error instanceof ApiError))
+    return "인터넷 연결이 끊겨 제출하지 못했어요. 연결을 확인하고 다시 제출해 주세요.";
+  if (error.status === 503)
+    return "채점을 하지 못했어요. 답은 그대로 있으니 잠시 뒤 다시 제출해 주세요.";
+  if (codeOf(error) === "unanswered")
+    return "답하지 않은 문제가 있어요. 번호 목록에서 확인하고 다시 제출해 주세요.";
+  return "제출하지 못했어요. 답은 그대로 있으니 잠시 뒤 다시 제출해 주세요.";
+}
+const changedText = "다른 창에서 답이 바뀌었어요. 확인하고 다시 제출해 주세요.";
 
 export default function DiagnosisView({ id }: { id: string }) {
   const router = useRouter();
@@ -77,14 +114,38 @@ export default function DiagnosisView({ id }: { id: string }) {
   const token = useRef<string | null>(null);
   const [index, setIndex] = useState(0);
   const [states, setStates] = useState<Record<number, SaveState>>({});
-  const [error, setError] = useState("");
-  const [confirm, setConfirm] = useState(false);
-  const [stopConfirm, setStopConfirm] = useState(false);
+  const [failures, setFailures] = useState<Record<number, SaveFailure>>({});
+  const [loadFailure, setLoadFailure] = useState<LoadFailure | null>(null);
+  const [loadAttempt, setLoadAttempt] = useState(0);
   const [quota, setQuota] = useState<Quota | null>(null);
-  const [busy, setBusy] = useState(false);
-  const confirmButtonRef = useRef<HTMLButtonElement>(null);
+  const [quotaError, setQuotaError] = useState(false);
+  const [confirm, setConfirm] = useState(false);
+  const [submitError, setSubmitError] = useState("");
+  const [grading, setGrading] = useState(false);
+  const [stopConfirm, setStopConfirm] = useState(false);
+  const [stopBusy, setStopBusy] = useState(false);
+  const [stopError, setStopError] = useState("");
+  /** "다른 창에서 답이 바뀌었어요" above the submit button (F4). */
+  const [pageError, setPageError] = useState("");
+  /** Saving got 409: the stage takes no more answers (F5). */
+  const [closed, setClosed] = useState(false);
+  const closedRef = useRef(false);
+  const [reloading, setReloading] = useState(false);
+  /** Stage 1 passed: the card before the first stage-2 question (F10). */
+  const [passed, setPassed] = useState(false);
+  /** The column's height when stage 1 passed, so nothing moves (F10). */
+  const [reserve, setReserve] = useState<number | null>(null);
+  const [listOpen, setListOpen] = useState(false);
+  const busy = grading || stopBusy;
   const submitButtonRef = useRef<HTMLButtonElement>(null);
-  const [stageNotice, setStageNotice] = useState(false);
+  const cancelRef = useRef<HTMLButtonElement>(null);
+  const submitErrorRef = useRef<HTMLParagraphElement>(null);
+  const pageErrorRef = useRef<HTMLParagraphElement>(null);
+  const closedAlertRef = useRef<HTMLDivElement>(null);
+  const mainRef = useRef<HTMLElement>(null);
+  const rootRef = useRef<HTMLDivElement>(null);
+  /** Set when the shown question changes; an effect then focuses it (F3). */
+  const focusQuestion = useRef(false);
   const readonly =
     !!diagnosis &&
     diagnosis.status !== "stage1" &&
@@ -100,6 +161,11 @@ export default function DiagnosisView({ id }: { id: string }) {
   const reports = useReportDialog();
   /** The `?item=` question ("내 신고" links to it), shown once (plan #60). */
   const [focusItem, setFocusItem] = useState<number | null>(null);
+  const writable = useRef(false);
+  /**
+   * Shows `data`. `wanted`: the question to show (an item id), else the
+   * first one not answered. `keepStates`: keep the save states (F5).
+   */
   const applyDiagnosis = useCallback(
     (data: Diagnosis, wanted?: number | null) => {
       const values = Object.fromEntries(
@@ -112,6 +178,9 @@ export default function DiagnosisView({ id }: { id: string }) {
       setAnswers(values);
       setDiagnosis(data);
       setStates({});
+      setFailures({});
+      closedRef.current = false;
+      setClosed(false);
       writable.current = data.status === "stage1" || data.status === "stage2";
       const activeItems = data.items.filter(
         (item) => item.stage === (data.status === "stage2" ? 2 : 1),
@@ -124,31 +193,42 @@ export default function DiagnosisView({ id }: { id: string }) {
     },
     [],
   );
-  const writable = useRef(false);
-  // F5: the page opens at its top with focus on its title, once per
-  // diagnosis (a report reopened from the history list used to open midway).
+  // The page opens at its top with focus on its title, once per diagnosis
+  // and again when it turns into a report (F6: a finished diagnosis used to
+  // stay where the submit button was).
   const shownFor = useRef<string | null>(null);
-  const rootRef = useRef<HTMLElement>(null);
   useEffect(() => {
-    if (!diagnosis || shownFor.current === diagnosis.id) return;
-    shownFor.current = diagnosis.id;
+    if (!diagnosis) return;
+    const key = `${diagnosis.id}:${readonly ? "report" : "solve"}`;
+    if (shownFor.current === key) return;
+    shownFor.current = key;
     window.scrollTo(0, 0);
-    const title = rootRef.current?.querySelector<HTMLElement>("h1");
+    rootRef.current
+      ?.querySelector<HTMLElement>("h1")
+      ?.focus({ preventScroll: true });
+  }, [diagnosis, readonly]);
+  // A new question (이전·다음, a number, 심화 시작) or the passed card:
+  // its head comes into view and its title takes focus, so a screen reader
+  // says which question this is (F3, F20).
+  useEffect(() => {
+    if (!focusQuestion.current) return;
+    focusQuestion.current = false;
+    const title =
+      rootRef.current?.querySelector<HTMLElement>("#sv-question-title");
     if (!title) return;
-    if (!title.hasAttribute("tabindex")) title.setAttribute("tabindex", "-1");
+    const head = title.closest(".sv-head, .sv-pass") ?? title;
+    const top = head.getBoundingClientRect().top;
+    if (top < 0) window.scrollBy(0, top - 16);
     title.focus({ preventScroll: true });
-  }, [diagnosis]);
-  // Re-critique F14: the loading screen starts at the top too. Next.js
-  // leaves the scroll alone when the page's top edge is already in view
-  // (opened from low on a long list, it stayed 24px down).
+  }, [index, stage, passed, diagnosis]);
+  // Re-critique F14: the loading screen starts at the top too.
   useLayoutEffect(() => {
     window.scrollTo(0, 0);
   }, [id]);
   // F17, re-critique F13: the tab names the unit ("… 리포트" once it is
-  // finished). Next.js metadata runs on the server, which does not have the
-  // diagnosis, so the title is set here and put back when leaving.
+  // finished), put back when leaving.
   const tabTitle = diagnosis
-    ? diagnosis.status !== "stage1" && diagnosis.status !== "stage2"
+    ? readonly
       ? `${diagnosis.unit.name} 리포트 · ${siteName}`
       : `${diagnosis.unit.name} · ${siteName}`
     : null;
@@ -160,12 +240,8 @@ export default function DiagnosisView({ id }: { id: string }) {
       document.title = previous;
     };
   }, [tabTitle]);
-  // Re-critique F5: the menu shows where this page belongs, "지난 기록"
-  // for a finished diagnosis and "학습하기" for one in progress.
-  // While loading, a diagnosis opened from the list already counts as past.
+  // Re-critique F5: the menu shows where this page belongs.
   const past = diagnosis ? readonly : cameFromHistory(id);
-  // Plan #60 re-critique F2: opened from a "내 신고" card, the page belongs
-  // there until a reload (then the rules above).
   const fromReports = cameFromReports(id);
   const section = fromReports
     ? "reports"
@@ -178,21 +254,31 @@ export default function DiagnosisView({ id }: { id: string }) {
     setNavSection(section);
   }, [section]);
   useEffect(() => () => setNavSection(null), []);
+  const loadQuota = useCallback(
+    () =>
+      getQuota()
+        .then((data) => {
+          setQuota(data);
+          setQuotaError(false);
+        })
+        .catch((e) => {
+          if (!authRedirect(e, router.push)) setQuotaError(true);
+        }),
+    [router],
+  );
   useEffect(() => {
-    let active = true;
     void createClient()
       .auth.getSession()
       .then(({ data }) => {
         token.current = data.session?.access_token ?? null;
       });
-    getQuota()
-      .then((data) => {
-        if (active) setQuota(data);
-      })
-      .catch((e) => {
-        if (active && !authRedirect(e, router.push))
-          setError("남은 횟수를 불러오지 못했어요. 새로고침해 주세요.");
-      });
+  }, []);
+  useEffect(() => {
+    const timer = window.setTimeout(() => void loadQuota(), 0);
+    return () => window.clearTimeout(timer);
+  }, [loadQuota]);
+  useEffect(() => {
+    let active = true;
     getDiagnosis(id)
       .then((data) => {
         if (!active) return;
@@ -201,20 +287,29 @@ export default function DiagnosisView({ id }: { id: string }) {
         applyDiagnosis(data, wanted);
       })
       .catch((e) => {
-        if (active && !authRedirect(e, router.push))
-          setError(
-            e instanceof ApiError && e.status === 404
-              ? "진단을 찾을 수 없어요"
-              : "진단을 불러오지 못했어요. 새로고침해 주세요.",
-          );
+        if (!active || authRedirect(e, router.push)) return;
+        setLoadFailure(
+          e instanceof ApiError
+            ? e.status === 404
+              ? "missing"
+              : "server"
+            : "offline",
+        );
       });
     return () => {
       active = false;
     };
-  }, [id, router, applyDiagnosis]);
+  }, [id, router, applyDiagnosis, loadAttempt]);
+  const markClosed = useCallback(() => {
+    if (closedRef.current) return;
+    closedRef.current = true;
+    writable.current = false;
+    setClosed(true);
+  }, []);
   const save = useCallback(
     (itemId: number): Promise<boolean> => {
       clearTimeout(timers.current[itemId]);
+      if (closedRef.current) return Promise.resolve(false);
       const input = latest.current[itemId];
       if (!input || ("selected_choice" in input && !input.selected_choice))
         return Promise.resolve(true);
@@ -226,6 +321,7 @@ export default function DiagnosisView({ id }: { id: string }) {
       const task = previous
         .catch(() => false)
         .then(async () => {
+          if (closedRef.current) return false;
           try {
             await saveAnswer(id, itemId, input);
             saved.current[itemId] = serialized;
@@ -233,8 +329,15 @@ export default function DiagnosisView({ id }: { id: string }) {
               setStates((prev) => ({ ...prev, [itemId]: "saved" }));
             return true;
           } catch (e) {
-            if (!authRedirect(e, router.push))
-              setStates((prev) => ({ ...prev, [itemId]: "error" }));
+            if (authRedirect(e, router.push)) return false;
+            // F5: a closed stage is told once; retrying cannot help.
+            if (isClosedSave(e)) {
+              markClosed();
+              setStates((prev) => ({ ...prev, [itemId]: "idle" }));
+              return false;
+            }
+            setStates((prev) => ({ ...prev, [itemId]: "error" }));
+            setFailures((prev) => ({ ...prev, [itemId]: failureOf(e) }));
             return false;
           }
         });
@@ -244,7 +347,7 @@ export default function DiagnosisView({ id }: { id: string }) {
       });
       return task;
     },
-    [id, router],
+    [id, router, markClosed],
   );
   useEffect(() => {
     const currentTimers = timers.current;
@@ -277,15 +380,26 @@ export default function DiagnosisView({ id }: { id: string }) {
       Object.values(currentTimers).forEach(clearTimeout);
     };
   }, [id]);
-  const closeConfirm = useCallback(() => {
-    setConfirm(false);
-    queueMicrotask(() => submitButtonRef.current?.focus());
-  }, []);
+  // Focus moves to what needs reading: the closed notice (F5), the
+  // "answers changed" line above the submit button (F4), and an error in
+  // the submit dialog (F1; Astryx also focuses its data-autofocus target).
+  useEffect(() => {
+    if (closed) closedAlertRef.current?.focus();
+  }, [closed]);
+  useEffect(() => {
+    if (pageError) pageErrorRef.current?.focus();
+  }, [pageError]);
   useEffect(() => {
     if (!confirm) return;
-    const timer = window.setTimeout(() => confirmButtonRef.current?.focus(), 0);
+    const timer = window.setTimeout(
+      () =>
+        (submitErrorRef.current ?? cancelRef.current)?.focus({
+          preventScroll: true,
+        }),
+      0,
+    );
     return () => window.clearTimeout(timer);
-  }, [confirm]);
+  }, [confirm, submitError]);
   function update(item: Item, input: AnswerInput) {
     latest.current = { ...latest.current, [item.id]: input };
     setAnswers(latest.current);
@@ -296,47 +410,67 @@ export default function DiagnosisView({ id }: { id: string }) {
       timers.current[item.id] = setTimeout(() => void save(item.id), 1000);
     }
   }
-  async function move(next: number) {
-    if (!diagnosis) return;
-    const current = stageItems[index];
-    if (!readonly && current) await save(current.id);
+  function show(next: number) {
+    focusQuestion.current = true;
+    setPageError("");
     setIndex(next);
   }
+  async function move(next: number) {
+    if (!diagnosis || next === index) return;
+    const current = stageItems[index];
+    // A failed save stays on the list as "저장 안 됨" (F5); the list opens
+    // on phones so it is seen.
+    if (!readonly && current && !(await save(current.id)) && !closedRef.current)
+      setListOpen(true);
+    show(next);
+  }
+  function startStage2(at = 0) {
+    setPassed(false);
+    setReserve(null);
+    show(at);
+  }
   function openConfirm() {
+    setSubmitError("");
+    setPageError("");
     setConfirm(true);
-    if (stage === 1)
-      void getQuota()
-        .then(setQuota)
-        .catch((e) => {
-          if (!authRedirect(e, router.push))
-            setError("남은 횟수를 불러오지 못했어요. 새로고침해 주세요.");
-        });
+    if (stage === 1) void loadQuota();
+  }
+  function closeConfirm() {
+    setConfirm(false);
+    setSubmitError("");
+    queueMicrotask(() => submitButtonRef.current?.focus());
   }
   async function submit() {
     if (!diagnosis) return;
-    setBusy(true);
-    setError("");
-    setStageNotice(false);
+    const current = stageItems[index];
+    setConfirm(false);
+    setGrading(true);
+    setSubmitError("");
+    setPageError("");
+    let failed = "";
     try {
       const results = await Promise.all(
         stageItems.map((item) => save(item.id)),
       );
+      if (closedRef.current) return;
       if (results.some((result) => !result)) {
-        setError("답안을 저장하지 못했어요. 다시 시도해 주세요.");
+        failed =
+          "답을 저장하지 못해 제출하지 않았어요. 연결을 확인하고 다시 제출해 주세요.";
         return;
       }
       const result = await submitStage(id, stage);
-      setConfirm(false);
+      const height = mainRef.current?.offsetHeight ?? null;
       const updated = await getDiagnosis(id);
+      if (result.status === "stage2" && updated.status === "stage2") {
+        setReserve(height);
+        setPassed(true);
+        focusQuestion.current = true;
+      }
       applyDiagnosis(updated);
-      if (result.status === "stage2") setStageNotice(true);
-      if (stage === 1)
-        void getQuota()
-          .then(setQuota)
-          .catch(() => {});
+      if (stage === 1) void loadQuota();
     } catch (e) {
-      setConfirm(false);
       if (authRedirect(e, router.push)) return;
+      const code = codeOf(e);
       if (isDailyLimit(e)) {
         const info = e.detail as { limit?: number };
         const limit = info.limit ?? quota?.limit ?? 3;
@@ -347,423 +481,344 @@ export default function DiagnosisView({ id }: { id: string }) {
           unlimited: false,
           resets_at: null,
         });
-        setError(quotaMessage(limit));
-      } else if (
-        e instanceof ApiError &&
-        e.status === 409 &&
-        e.detail &&
-        typeof e.detail === "object" &&
-        "code" in e.detail &&
-        e.detail.code === "answers_changed"
-      ) {
+        failed = submitErrorText(e, limit);
+      } else if (code === "answers_changed") {
+        // F4: the changed answers come in where the student is.
         try {
-          applyDiagnosis(await getDiagnosis(id));
-          setError("답이 바뀌었어요. 다시 제출해 주세요");
+          applyDiagnosis(await getDiagnosis(id), current?.id);
+          setPageError(changedText);
         } catch (reloadError) {
           if (!authRedirect(reloadError, router.push))
-            setError("답을 다시 불러오지 못했어요. 새로고침해 주세요.");
+            failed =
+              "바뀐 답을 불러오지 못했어요. 새로고침해 주세요. 답은 그대로 있어요.";
         }
-      } else if (e instanceof ApiError && e.status === 503)
-        setError("채점을 하지 못했어요. 잠시 후 다시 제출해 주세요");
-      else setError("제출하지 못했어요. 다시 시도해 주세요.");
+      } else if (code === "not_in_progress" || code === "already_submitted")
+        markClosed();
+      else failed = submitErrorText(e, quota?.limit ?? 3);
     } finally {
-      setBusy(false);
+      setGrading(false);
+      if (failed) {
+        setSubmitError(failed);
+        setConfirm(true);
+      }
     }
   }
   async function stop() {
-    setBusy(true);
-    setError("");
+    setStopBusy(true);
+    setStopError("");
     try {
       const results = await Promise.all(
         stageItems.map((item) => save(item.id)),
       );
-      if (results.some((result) => !result)) {
-        setError("답안을 저장하지 못했어요. 다시 시도해 주세요.");
+      if (closedRef.current) {
         setStopConfirm(false);
         return;
       }
+      if (results.some((result) => !result)) {
+        setStopError(
+          "답을 저장하지 못했어요. 연결을 확인하고 다시 시도해 주세요.",
+        );
+        return;
+      }
       await stopStage2(id);
+      const updated = await getDiagnosis(id);
       setStopConfirm(false);
-      applyDiagnosis(await getDiagnosis(id));
+      applyDiagnosis(updated);
     } catch (e) {
-      setStopConfirm(false);
-      if (!authRedirect(e, router.push))
-        setError("진단을 끝내지 못했어요. 다시 시도해 주세요.");
+      if (authRedirect(e, router.push)) return;
+      const code = codeOf(e);
+      if (code === "not_in_progress" || code === "already_submitted") {
+        setStopConfirm(false);
+        markClosed();
+      } else
+        setStopError(
+          e instanceof ApiError
+            ? "진단을 끝내지 못했어요. 잠시 뒤 다시 시도해 주세요."
+            : "인터넷 연결이 끊겨 진단을 끝내지 못했어요. 연결을 확인하고 다시 시도해 주세요.",
+        );
     } finally {
-      setBusy(false);
+      setStopBusy(false);
     }
   }
+  async function reload() {
+    setReloading(true);
+    try {
+      const current = stageItems[index];
+      applyDiagnosis(await getDiagnosis(id), current?.id);
+    } catch (e) {
+      if (!authRedirect(e, router.push))
+        setLoadFailure(e instanceof ApiError ? "server" : "offline");
+    } finally {
+      setReloading(false);
+    }
+  }
+  function retryLoad() {
+    setLoadFailure(null);
+    setLoadAttempt((count) => count + 1);
+  }
+
   const item = stageItems[index];
   const answer = item ? answers[item.id] : undefined;
   const canSubmit =
     stageItems.length > 0 &&
-    stageItems.every(
-      (value) => answers[value.id] && answered(answers[value.id]),
-    ) &&
+    stageItems.every((value) => answered(answers[value.id])) &&
     !readonly;
   const isLast = index === stageItems.length - 1;
-  const currentAnswered = !!(answer && answered(answer));
-  const navigationHint =
-    !currentAnswered && item
-      ? isLast
-        ? item.question_type === "written"
-          ? "답을 쓰면 제출할 수 있어요"
-          : "답을 고르면 제출할 수 있어요"
-        : item.question_type === "written"
-          ? "답을 쓰면 다음 문제로 넘어갈 수 있어요"
-          : "답을 고르면 다음 문제로 넘어갈 수 있어요"
-      : null;
+  const currentAnswered = answered(answer);
+  const chips: Chip[] = stageItems.map((value) => ({
+    id: value.id,
+    position: value.position,
+    state:
+      states[value.id] === "error"
+        ? "error"
+        : answered(answers[value.id])
+          ? "answered"
+          : "empty",
+  }));
+  const answeredCount = chips.filter(
+    (chip) => chip.state === "answered",
+  ).length;
+  const quotaZero =
+    stage === 1 && !!quota && !quota.unlimited && quota.remaining === 0;
+  const solving = !!diagnosis && !readonly && !loadFailure;
+  const back = fromReports ? (
+    <BackLink
+      href="/reports"
+      label="내 신고"
+      onClick={(event) => {
+        if (!cameFromReports(id) || window.history.length < 2) return;
+        event.preventDefault();
+        router.back();
+      }}
+    />
+  ) : past ? (
+    <BackLink
+      href="/history"
+      label="지난 기록"
+      onClick={(event) => {
+        if (!cameFromHistory(id) || window.history.length < 2) return;
+        event.preventDefault();
+        router.back();
+      }}
+    />
+  ) : (
+    <BackLink href="/" label="단원 선택으로" />
+  );
   return (
-    <VStack gap={4} ref={rootRef}>
-      {/* Re-critique F5: a finished diagnosis is read from the history
-          list, so its link goes back there (in the browser history when it
-          was opened from the list, so the list is as it was). */}
-      {fromReports ? (
-        <Link
-          href="/reports"
-          isStandalone
-          hasUnderline
-          onClick={(event) => {
-            if (!cameFromReports(id) || window.history.length < 2) return;
-            event.preventDefault();
-            router.back();
-          }}
-        >
-          ← 내 신고
-        </Link>
-      ) : past ? (
-        <Link
-          href="/history"
-          isStandalone
-          hasUnderline
-          onClick={(event) => {
-            if (!cameFromHistory(id) || window.history.length < 2) return;
-            event.preventDefault();
-            router.back();
-          }}
-        >
-          ← 지난 기록
-        </Link>
-      ) : (
-        <Link href="/" isStandalone hasUnderline>
-          ← 단원 선택으로
-        </Link>
-      )}
-      {error && <Notice role="alert">{error}</Notice>}
-      {!diagnosis && !error && (
-        <StatusScreen mood="waiting" title="진단을 불러오고 있어요." live />
-      )}
-      {diagnosis && (
-        <>
-          {readonly && (
-            <div className="report-head">
-              <h1 tabIndex={-1}>
-                {diagnosis.unit.number}. {diagnosis.unit.name}
-              </h1>
-              <p>{reportHeadLine(diagnosis)}</p>
-            </div>
-          )}
-          {/* Stopped in stage 1: nothing was graded, so there is no report
-              (F-06). A full mascot screen instead of a one-line notice. */}
-          {diagnosis.status === "aborted" && !finished && (
-            <StatusScreen
-              mood="resting"
-              title={
-                diagnosis.abort_reason === "expired"
-                  ? "기간이 지나 중단된 진단이에요"
-                  : "새로 시작해서 중단된 진단이에요"
-              }
-              description={
-                diagnosis.abort_reason === "expired"
-                  ? "시작하고 3일 안에 제출하지 않아 진단이 멈췄어요. 기본 문제를 제출하기 전에 멈춰서 결과는 없어요. 단원을 다시 골라 새로 시작해 보세요."
-                  : "같은 단원을 새로 시작해서 이 진단은 멈췄어요. 기본 문제를 제출하기 전이라 결과는 없어요. 새 진단은 단원 선택에서 이어서 풀 수 있어요."
-              }
-              actions={
-                <HStack gap={2} wrap="wrap" hAlign="center">
-                  <Button label="단원 선택으로" href="/" variant="primary" />
-                  <Button
-                    label="지난 기록"
-                    href="/history"
-                    variant="secondary"
-                  />
-                </HStack>
-              }
-            />
-          )}
-          {finished && (
-            <ReportView diagnosis={diagnosis} focusItem={focusItem} />
-          )}
-          {stageNotice && !readonly && (
-            <Notice>
-              기본 문제를 잘 풀었어요. 심화 문제 {stageItems.length}개를 풀어
-              볼까요?
-            </Notice>
-          )}
-          {busy && <Notice>채점하고 있어요</Notice>}
-          {!readonly && item && answer && (
-            <VStack as="section" gap={5}>
-              <SolveHeader
-                {...{
-                  unit: diagnosis.unit.name,
-                  stage,
-                  index,
-                  position: item.position,
-                  total: stageItems.length,
-                  action: (
-                    <ReportButton
-                      reported={!!reports.reportOf(item.id, item.open_report)}
-                      onClick={() =>
-                        reports.openFor({
-                          itemId: item.id,
-                          stage: item.stage,
-                          position: item.position,
-                          openReport: reports.reportOf(
-                            item.id,
-                            item.open_report,
-                          ),
-                        })
-                      }
-                    />
-                  ),
-                  status: (
-                    <HStack
-                      as="span"
-                      className="diagnosis-save-status"
-                      gap={0}
-                      role="status"
-                      aria-label="답안 저장 상태"
-                      aria-live="polite"
-                    >
-                      <Text as="span" type="supporting">
-                        {saveStatusLabel(states[item.id])}
-                      </Text>
-                      {states[item.id] === "saved" && (
-                        <Text as="span" type="supporting" aria-hidden="true">
-                          {" "}
-                          ✓
-                        </Text>
-                      )}
-                    </HStack>
-                  ),
-                  error: states[item.id] === "error" && (
-                    <Banner
-                      status="error"
-                      title="저장하지 못했어요"
-                      role="alert"
-                      collapsible={false}
-                    >
-                      <Button
-                        label="다시 시도"
-                        variant="secondary"
-                        isDisabled={busy}
-                        onClick={() => void save(item.id)}
-                      />
-                    </Banner>
-                  ),
-                }}
-              />
-              <div className="problem-sheet stack">
-                <div className="question">
-                  <ProblemText text={item.body} />
-                  {item.figure && <Figure figure={item.figure} />}
-                </div>
-                {item.question_type === "multiple_choice" && (
-                  <div className="choice-area">
-                    <fieldset
-                      className={
-                        item.choices.some((choice) => choice.figure)
-                          ? "choice-grid"
-                          : "stack"
-                      }
-                      disabled={readonly || busy}
-                    >
-                      <legend className="visually-hidden">답을 골라요</legend>
-                      {item.choices.map((choice) => (
-                        <label key={choice.no} className="choice">
-                          <input
-                            type="radio"
-                            name={`item-${item.id}`}
-                            checked={
-                              "selected_choice" in answer &&
-                              answer.selected_choice === choice.no
-                            }
-                            onChange={() =>
-                              update(item, { selected_choice: choice.no })
-                            }
-                          />
-                          <ChoiceNumber number={choice.no} />
-                          <div className="choice-content">
-                            <ProblemText text={choice.text} />
-                            {choice.figure && <Figure figure={choice.figure} />}
-                          </div>
-                        </label>
-                      ))}
-                    </fieldset>
-                  </div>
-                )}
+    <InternationalizationProvider
+      locale="ko-KR"
+      messages={messages}
+      overrides={overrides}
+    >
+      <div className={solving ? "sv sv-solving" : "sv"} ref={rootRef}>
+        {back}
+        {loadFailure && (
+          <LoadFailureScreen failure={loadFailure} onRetry={retryLoad} />
+        )}
+        {!diagnosis && !loadFailure && (
+          <StatusScreen mood="waiting" title="진단을 불러오고 있어요." live />
+        )}
+        {diagnosis && !loadFailure && (
+          <>
+            {readonly && (
+              <div className="report-head">
+                <h1 tabIndex={-1}>
+                  {diagnosis.unit.number}. {diagnosis.unit.name}
+                </h1>
+                <p>{reportHeadLine(diagnosis)}</p>
               </div>
-              {item.question_type === "written" && "written_text" in answer && (
-                <VStack gap={2}>
-                  <label htmlFor="answer">풀이와 답</label>
-                  <textarea
-                    id="answer"
-                    maxLength={1000}
-                    value={answer.written_text}
-                    disabled={readonly || busy}
-                    onChange={(e) =>
-                      update(item, { written_text: e.target.value })
-                    }
-                  />
-                  <Text as="p" type="supporting" hasTabularNumbers>
-                    {answer.written_text.length} / 1000자
-                  </Text>
-                </VStack>
-              )}
-              <HStack className="diagnosis-actions" gap={3}>
-                <Button
-                  label="이전"
-                  variant="secondary"
-                  width="100%"
-                  size="lg"
-                  isDisabled={index === 0 || busy}
-                  onClick={() => void move(index - 1)}
-                />
-                {isLast ? (
-                  <Button
-                    label="제출하기"
-                    variant="primary"
-                    width="100%"
-                    size="lg"
-                    ref={submitButtonRef}
-                    isDisabled={!canSubmit || busy}
-                    onClick={openConfirm}
-                  />
-                ) : (
-                  <Button
-                    label="다음"
-                    variant="primary"
-                    width="100%"
-                    size="lg"
-                    isDisabled={!currentAnswered || busy}
-                    onClick={() => void move(index + 1)}
-                  />
-                )}
-              </HStack>
-              {stage === 2 && (
-                <Button
-                  label="여기까지 하고 리포트 보기"
-                  variant="secondary"
-                  size="lg"
-                  isDisabled={busy}
-                  onClick={() => setStopConfirm(true)}
-                />
-              )}
-              {navigationHint && (
-                <Text as="p" type="supporting" justify="end">
-                  {navigationHint}
-                </Text>
-              )}
-            </VStack>
-          )}
-          {!readonly && <ReportDialog place="solve" {...reports.dialog} />}
-          {!readonly && stage === 2 && (
-            <Dialog
-              isOpen={stopConfirm}
-              onOpenChange={(open) => {
-                if (!open && !busy) setStopConfirm(false);
-              }}
-              purpose="info"
-              width={520}
-            >
-              <Layout
-                header={<DialogHeader title="여기까지 하고 끝내기" />}
-                content={
-                  <LayoutContent>
-                    <Text as="p">
-                      남은 심화 문제는 풀지 않은 것으로 처리돼요.
-                    </Text>
-                  </LayoutContent>
+            )}
+            {/* Stopped in stage 1: nothing was graded, so there is no
+                report (F-06). A full mascot screen instead of a notice. */}
+            {diagnosis.status === "aborted" && !finished && (
+              <StatusScreen
+                mood="resting"
+                title={
+                  diagnosis.abort_reason === "expired"
+                    ? "기간이 지나 중단된 진단이에요"
+                    : "새로 시작해서 중단된 진단이에요"
                 }
-                footer={
-                  <LayoutFooter>
-                    <HStack gap={2} hAlign="end">
-                      <Button
-                        label="취소"
-                        variant="secondary"
-                        isDisabled={busy}
-                        onClick={() => setStopConfirm(false)}
-                      />
-                      <Button
-                        label="리포트 보기"
-                        variant="primary"
-                        isDisabled={busy}
-                        isLoading={busy}
-                        onClick={() => void stop()}
-                      />
-                    </HStack>
-                  </LayoutFooter>
+                description={
+                  diagnosis.abort_reason === "expired"
+                    ? "시작하고 3일 안에 제출하지 않아 진단이 멈췄어요. 기본 문제를 제출하기 전에 멈춰서 결과는 없어요. 단원을 다시 골라 새로 시작해 보세요."
+                    : "같은 단원을 새로 시작해서 이 진단은 멈췄어요. 기본 문제를 제출하기 전이라 결과는 없어요. 새 진단은 단원 선택에서 이어서 풀 수 있어요."
+                }
+                actions={
+                  <HStack gap={2} wrap="wrap" hAlign="center">
+                    <Button label="단원 선택으로" href="/" variant="primary" />
+                    <Button
+                      label="지난 기록"
+                      href="/history"
+                      variant="secondary"
+                    />
+                  </HStack>
                 }
               />
-            </Dialog>
-          )}
-          {!readonly && (
-            <Dialog
-              isOpen={confirm}
-              onOpenChange={(isOpen) => {
-                if (!isOpen) closeConfirm();
-              }}
-              purpose="info"
-            >
-              <Layout
-                header={<DialogHeader title="제출 확인" />}
-                content={
-                  <LayoutContent>
-                    <Text as="p">
-                      답안을 제출할까요? 제출하면 답을 고칠 수 없어요.
-                    </Text>
-                    {stage === 1 && quota && !quota.unlimited && (
-                      <Text as="p">
-                        {quota.remaining === 0
-                          ? quotaMessage(quota.limit ?? 3)
-                          : `제출하면 오늘 남은 ${quotaName}가 1번 줄어요 (남은 횟수 ${quota.remaining})`}
-                      </Text>
-                    )}
-                  </LayoutContent>
-                }
-                footer={
-                  <LayoutFooter>
-                    <HStack gap={2} hAlign="end" wrap="wrap">
-                      <Button
-                        label="제출할게요"
-                        variant="primary"
-                        type="button"
-                        ref={confirmButtonRef}
-                        data-autofocus
-                        isDisabled={
-                          busy ||
-                          (stage === 1 &&
-                            !!quota &&
-                            !quota.unlimited &&
-                            quota.remaining === 0)
-                        }
-                        isLoading={busy}
-                        onClick={() => void submit()}
+            )}
+            {finished && (
+              <ReportView diagnosis={diagnosis} focusItem={focusItem} />
+            )}
+            {solving && (passed || (item && answer)) && (
+              <div className="sv-cols">
+                <section
+                  className={passed ? "sv-main sv-main-pass" : "sv-main"}
+                  aria-labelledby="sv-question-title"
+                  ref={mainRef}
+                  style={passed && reserve ? { minHeight: reserve } : undefined}
+                >
+                  {passed ? (
+                    <>
+                      <header className="sv-head">
+                        <SolveContext
+                          unit={diagnosis.unit.name}
+                          label="1단계 제출 완료"
+                        />
+                      </header>
+                      <PassCard
+                        count={stageItems.length}
+                        onStart={() => startStage2(0)}
                       />
-                      <Button
-                        label="계속 풀기"
-                        variant="secondary"
-                        type="button"
-                        isDisabled={busy}
-                        onClick={closeConfirm}
-                      />
-                    </HStack>
-                  </LayoutFooter>
+                    </>
+                  ) : (
+                    item &&
+                    answer && (
+                      <>
+                        <SolveHeader
+                          unit={diagnosis.unit.name}
+                          stage={stage}
+                          position={item.position}
+                          total={stageItems.length}
+                          answered={answeredCount}
+                          quotaZero={quotaZero}
+                          action={
+                            <ReportButton
+                              reported={
+                                !!reports.reportOf(item.id, item.open_report)
+                              }
+                              onClick={() =>
+                                reports.openFor({
+                                  itemId: item.id,
+                                  stage: item.stage,
+                                  position: item.position,
+                                  openReport: reports.reportOf(
+                                    item.id,
+                                    item.open_report,
+                                  ),
+                                })
+                              }
+                            />
+                          }
+                        />
+                        <QuestionSheet
+                          item={item}
+                          answer={answer}
+                          disabled={busy || closed}
+                          saveState={states[item.id]}
+                          onChoose={(choice) =>
+                            update(item, { selected_choice: choice })
+                          }
+                          onWrite={(text) =>
+                            update(item, { written_text: text })
+                          }
+                        />
+                        {closed ? (
+                          <ClosedAlert
+                            alertRef={closedAlertRef}
+                            busy={reloading}
+                            onReload={() => void reload()}
+                          />
+                        ) : (
+                          <>
+                            {states[item.id] === "error" && (
+                              <SaveAlert
+                                position={item.position}
+                                failure={failures[item.id] ?? "offline"}
+                                busy={busy}
+                                onRetry={() => void save(item.id)}
+                              />
+                            )}
+                            <SolveActions
+                              isFirst={index === 0}
+                              isLast={isLast}
+                              canGo={isLast ? canSubmit : currentAnswered}
+                              busy={busy}
+                              hint={
+                                currentAnswered ? null : hintText(item, isLast)
+                              }
+                              above={
+                                pageError && (
+                                  <InlineError
+                                    text={pageError}
+                                    errorRef={pageErrorRef}
+                                  />
+                                )
+                              }
+                              submitRef={submitButtonRef}
+                              onPrev={() => void move(index - 1)}
+                              onNext={() =>
+                                isLast ? openConfirm() : void move(index + 1)
+                              }
+                              onStop={
+                                stage === 2
+                                  ? () => {
+                                      setStopError("");
+                                      setStopConfirm(true);
+                                    }
+                                  : undefined
+                              }
+                            />
+                          </>
+                        )}
+                      </>
+                    )
+                  )}
+                </section>
+                <QuestionNav
+                  stage={stage}
+                  chips={chips}
+                  currentId={passed ? null : (item?.id ?? null)}
+                  open={listOpen}
+                  quota={quota}
+                  quotaError={quotaError}
+                  onToggle={() => setListOpen((open) => !open)}
+                  onPick={(at) => (passed ? startStage2(at) : void move(at))}
+                />
+              </div>
+            )}
+            {solving && <ReportDialog place="solve" {...reports.dialog} />}
+            {solving && stage === 2 && (
+              <StopDialog
+                isOpen={stopConfirm}
+                unanswered={
+                  stageItems.filter((value) => !answered(answers[value.id]))
+                    .length
                 }
+                busy={stopBusy}
+                error={stopError}
+                onCancel={() => setStopConfirm(false)}
+                onStop={() => void stop()}
               />
-            </Dialog>
-          )}
-        </>
-      )}
-    </VStack>
+            )}
+            {solving && (
+              <>
+                <SubmitDialog
+                  isOpen={confirm && !grading}
+                  stage={stage}
+                  count={stageItems.length}
+                  quota={quota}
+                  quotaError={quotaError}
+                  error={submitError}
+                  errorRef={submitErrorRef}
+                  cancelRef={cancelRef}
+                  onCancel={closeConfirm}
+                  onSubmit={() => void submit()}
+                />
+                <GradingDialog isOpen={grading} />
+              </>
+            )}
+          </>
+        )}
+      </div>
+    </InternationalizationProvider>
   );
 }

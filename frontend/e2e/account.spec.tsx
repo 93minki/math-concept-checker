@@ -16,7 +16,8 @@ import {
   type PasswordValues,
 } from "../src/app/(protected)/account/account-view";
 import {
-  PhoneNav,
+  PhoneHeader,
+  PhoneTabBar,
   accountItem,
   studentItems,
 } from "../src/app/(protected)/home-actions";
@@ -447,14 +448,14 @@ for (const theme of ["light", "dark"] as const) {
         page,
         renderToStaticMarkup(
           <div className="protected-layout">
-            <PhoneNav
-              items={[...studentItems, accountItem]}
-              home="/"
-              pathname="/account"
-            />
+            <PhoneHeader home="/" />
             <div className="protected-content">
               {accountPage(ready(), password(true, { error: "failed" }))}
             </div>
+            <PhoneTabBar
+              items={[...studentItems, accountItem]}
+              pathname="/account"
+            />
           </div>,
         ),
         theme,

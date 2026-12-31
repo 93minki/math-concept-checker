@@ -1,77 +1,85 @@
-import { Card } from "@astryxdesign/core/Card";
-import { Heading } from "@astryxdesign/core/Heading";
-import { HStack } from "@astryxdesign/core/HStack";
 import { ProgressBar } from "@astryxdesign/core/ProgressBar";
-import { Text } from "@astryxdesign/core/Text";
-import { VStack } from "@astryxdesign/core/VStack";
-import type { ReactNode } from "react";
+import type { ReactNode, Ref } from "react";
 import { positionLabel } from "@/lib/report-format";
+import { PauseIcon } from "./solve-icons";
 
 export type HeaderProps = {
   unit: string;
   stage: number;
-  index: number;
   /** The question's number in its stage ("기본 문제 3번", plan #60 F12). */
-  position?: number;
+  position: number;
   total: number;
-  status: ReactNode;
-  error?: ReactNode;
+  /** Questions answered in this stage: the bar's value (plan #64 F7). */
+  answered: number;
   action?: ReactNode;
+  /** Stage 1 with no 개념 체크 left today (F24). */
+  quotaZero?: boolean;
+  titleRef?: Ref<HTMLHeadingElement>;
 };
 
+export const answeredText = (total: number, answered: number) =>
+  `${total}문제 중 ${answered}개 답함`;
+
+/** The small context line: "부등식과 연립방정식 · 1단계" (plan #64). */
+export function SolveContext({ unit, label }: { unit: string; label: string }) {
+  return (
+    <div className="sv-context">
+      <h1 tabIndex={-1}>{unit}</h1>
+      <span aria-hidden="true">·</span>
+      <span>{label}</span>
+    </div>
+  );
+}
+
+/**
+ * 풀이 머리 (plan #64, mockup experiments/solve-mockups/solve.html): no
+ * card; the unit is a small context line, the question number leads as
+ * the h2, the report button sits on its row, and the bar counts answered
+ * questions. Not sticky on phones (F17).
+ */
 export default function SolveHeader({
   unit,
   stage,
-  index,
-  position = index + 1,
+  position,
   total,
-  status,
-  error,
+  answered,
   action,
+  quotaZero = false,
+  titleRef,
 }: HeaderProps) {
+  const progress = answeredText(total, answered);
   return (
-    <VStack className="diagnosis-header" gap={2}>
-      <Card>
-        <VStack gap={3}>
-          {/* The unit leads and gets the whole first line (user
-              2026-11-13); the small report button sits on the stage row
-              beside the count, never beside the title (plan #60 F11). */}
-          <Heading className="diagnosis-unit-title" level={1}>
-            {unit}
-          </Heading>
-          <HStack
-            className="diagnosis-stage-row"
-            gap={2}
-            hAlign="between"
-            vAlign="center"
-            wrap="wrap"
-          >
-            <div className="diagnosis-stage">
-              <span aria-hidden="true">{stage}단계 · </span>
-              <Heading level={2} display="inline" color="inherit">
-                {positionLabel(stage, position)}
-              </Heading>
-            </div>
-            <HStack className="diagnosis-stage-end" gap={1} vAlign="center">
-              <Text as="p" type="label" hasTabularNumbers textWrap="nowrap">
-                {index + 1} / {total}
-              </Text>
-              {action}
-            </HStack>
-          </HStack>
-          {/* The status sits in a fixed slot so it never moves the page. */}
-          <div className="diagnosis-progress">
-            <ProgressBar
-              label={`전체 ${total}문제 중 ${index + 1}번째 문제`}
-              value={index + 1}
-              max={total}
-              isLabelHidden
-            />
-            <div className="diagnosis-save-slot">{status}</div>
-          </div>
-        </VStack>
-      </Card>
-      {error}
-    </VStack>
+    <header className="sv-head">
+      <SolveContext unit={unit} label={`${stage}단계`} />
+      <div className="sv-title-row">
+        {/* " / 16" is for eyes; the bar says the count to screen readers. */}
+        <h2 tabIndex={-1} id="sv-question-title" ref={titleRef}>
+          {positionLabel(stage, position)}
+          <span className="sv-of" aria-hidden="true">
+            {" "}
+            / {total}
+          </span>
+        </h2>
+        {action}
+      </div>
+      <div className="sv-progress">
+        <ProgressBar
+          label="답한 문제"
+          value={answered}
+          max={total}
+          formatValueLabel={() => progress}
+          isLabelHidden
+        />
+        <p className="sv-progress-text" aria-hidden="true">
+          {total}문제 중 <strong>{answered}</strong>개 답함
+        </p>
+      </div>
+      {quotaZero && (
+        <p className="sv-quota">
+          <PauseIcon />
+          <span>오늘은 풀어 두기만 돼요 · 내일 0시부터 제출할 수 있어요.</span>
+        </p>
+      )}
+    </header>
   );
 }

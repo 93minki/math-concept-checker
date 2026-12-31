@@ -1,0 +1,784 @@
+/* 풀이 화면 (F-06, plan #64, mockup experiments/solve-mockups/solve.html).
+   App tokens outside the problem sheet; fixed light colors inside it
+   (DESIGN.md "문제 판은 Astryx 밖"). */
+
+.sv {
+  display: grid;
+  align-content: start;
+  gap: var(--spacing-4);
+  min-width: 0;
+  word-break: keep-all;
+  overflow-wrap: anywhere;
+  container-type: inline-size;
+}
+.sv-solving {
+  gap: var(--spacing-3);
+}
+
+/* ---- Back link: a 44px row (F27), a drawn arrow instead of "←" ---- */
+.sv-back {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  justify-self: start;
+  min-height: var(--size-element-lg);
+  padding-inline-end: var(--spacing-2);
+  color: var(--color-text-accent);
+  font-weight: 600;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.sv-back svg {
+  flex: none;
+}
+
+/* ---- Two columns from 56rem of content (1280 gives 1032px, 1904 1152px):
+   the sheet column up to 45rem (720px, F12) on the page's left line, the
+   question list fills the rest (F11). Below: one column, the list after
+   the buttons. ---- */
+.sv-cols {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--spacing-5);
+  min-width: 0;
+}
+.sv-main {
+  display: grid;
+  align-content: start;
+  gap: var(--spacing-4);
+  min-width: 0;
+}
+@container (min-width: 56rem) {
+  .sv-cols {
+    grid-template-columns: minmax(0, 45rem) minmax(15rem, 1fr);
+    column-gap: var(--spacing-6);
+    align-items: start;
+  }
+  .sv-nav {
+    position: sticky;
+    top: var(--spacing-5);
+  }
+}
+
+/* ---- Header: the question leads, the unit name is the small context
+   line, no card. Not sticky on phones (F17). ---- */
+.sv-head {
+  display: grid;
+  gap: var(--spacing-2);
+  min-width: 0;
+}
+.sv-context {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0 6px;
+  color: var(--color-text-secondary);
+  font-size: 0.9375rem;
+  font-weight: 600;
+  line-height: 1.4;
+}
+.sv-context h1 {
+  font: inherit;
+  color: var(--color-text-primary);
+}
+.sv-title-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--spacing-2);
+  min-width: 0;
+}
+.sv-title-row h2 {
+  font-size: 1.625rem;
+  font-weight: 700;
+  line-height: 1.3;
+  letter-spacing: -0.01em;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.sv-of {
+  color: var(--color-text-secondary);
+  font-weight: 500;
+}
+.sv-title-row .astryx-button {
+  flex: none;
+}
+@media (max-width: 599px) {
+  .sv-title-row h2 {
+    font-size: 1.375rem;
+  }
+}
+
+/* Progress = answered count (F7): Astryx ProgressBar, accent fill on a
+   track mixed from the theme's tokens (fill against track 3:1 or more). */
+.sv-progress {
+  display: flex;
+  align-items: center;
+  gap: var(--spacing-3);
+  min-width: 0;
+}
+.sv-progress .astryx-progress-bar {
+  flex: 1;
+  min-width: 0;
+}
+.sv-progress .astryx-progress-bar-track {
+  background-color: light-dark(
+    color-mix(in srgb, var(--color-accent) 16%, var(--color-background-body)),
+    color-mix(in srgb, var(--color-accent) 22%, var(--color-background-body))
+  );
+}
+.sv-progress .astryx-progress-bar-fill {
+  background-color: var(--color-accent);
+}
+.sv-progress-text {
+  flex: none;
+  color: var(--color-text-secondary);
+  font-size: 0.875rem;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.sv-progress-text strong {
+  color: var(--color-text-primary);
+  font-weight: 700;
+}
+
+/* Quota 0 (F24): one always-visible line, the screen's one tinted strip. */
+.sv-quota {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--spacing-2);
+  padding: 10px var(--spacing-3);
+  border-radius: var(--radius-element);
+  background: var(--color-accent-muted);
+  color: var(--color-text-primary);
+  font-size: 0.9375rem;
+  line-height: 1.5;
+}
+.sv-quota svg {
+  flex: none;
+  margin-top: 2px;
+  color: var(--color-icon-accent);
+}
+
+/* ---------- Problem sheet (fixed colors; dark mode keeps a white sheet) ---- */
+.study-page .problem-sheet.sv-sheet {
+  display: grid;
+  gap: var(--spacing-4);
+  padding: 20px;
+  border: 1px solid light-dark(#cfcdd8, #2c2b38);
+  box-shadow: 0 1px 2px #0000000f;
+}
+@container (min-width: 37.5rem) {
+  .study-page .problem-sheet.sv-sheet {
+    padding: 24px;
+  }
+}
+/* F23: no box inside the box. The body sits on the sheet, so figures'
+   white background matches it (F22). */
+.problem-sheet.sv-sheet .question {
+  border: 0;
+  border-radius: 0;
+  /* Keeps the 0.4em above and below: the body still hides vertical
+     overflow, so a tall \dfrac was cut without it (dev run 2027-01-01). */
+  padding: 0.4em 0;
+  background: none;
+  font-size: 1.0625rem;
+  line-height: 1.7;
+}
+.problem-sheet.sv-sheet .question .figure {
+  margin-top: var(--spacing-3);
+}
+.problem-sheet.sv-sheet .choice-area {
+  margin-top: 0;
+}
+.problem-sheet.sv-sheet .choice-area > fieldset.stack {
+  gap: 10px;
+}
+.problem-sheet.sv-sheet .choice {
+  min-height: 48px;
+  padding: 8px 12px;
+  border: 1px solid #8f8d99;
+  background: #fff;
+  transition:
+    background-color 120ms ease-out,
+    border-color 120ms ease-out;
+}
+.problem-sheet.sv-sheet .choice:hover {
+  border-color: #6744c5;
+}
+/* F9: the chosen answer, 2px border and a filled number (globals.css holds
+   the purple). */
+.problem-sheet.sv-sheet .choice:is(:has(input:checked), [data-selected]) {
+  border-width: 2px;
+  padding: 7px 11px;
+}
+.problem-sheet.sv-sheet
+  .choice:is(:has(input:checked), [data-selected])
+  .choice-number {
+  font-weight: 700;
+}
+.problem-sheet.sv-sheet .choice:has(input:focus-visible) {
+  outline: 3px solid #6744c5;
+  outline-offset: 2px;
+}
+.problem-sheet.sv-sheet .choice-number {
+  border-color: #55535f;
+}
+.problem-sheet.sv-sheet fieldset:disabled .choice {
+  cursor: default;
+}
+.problem-sheet.sv-sheet fieldset:disabled .choice:hover {
+  border-color: #8f8d99;
+}
+
+/* F21: on phones a choice with a figure puts its number above it, so the
+   figure gets the choice's whole width and its labels stay readable. */
+@media (max-width: 599px) {
+  .problem-sheet.sv-sheet .choice-grid .choice {
+    flex-direction: column;
+    gap: 4px;
+    padding: 8px 10px;
+  }
+  .problem-sheet.sv-sheet .choice-grid .choice > .choice-number {
+    margin-top: 0;
+  }
+  .problem-sheet.sv-sheet
+    .choice-grid
+    .choice:is(:has(input:checked), [data-selected]) {
+    padding: 7px 9px;
+  }
+}
+
+/* Save state at the foot of the sheet, near the answer. */
+.sv-sheet-foot {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 4px var(--spacing-3);
+  min-height: 24px;
+  color: #4d4b57;
+  font-size: 0.875rem;
+  font-variant-numeric: tabular-nums;
+}
+.sv-save {
+  /* One fixed line, so "저장됨" appearing never grows the foot and moves
+     the 이전·다음 row (it was 21px in a 20px foot on phones). */
+  line-height: 20px;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+.sv-save[data-state="error"] {
+  color: #b3202c;
+  font-weight: 700;
+}
+.sv-save[data-state="saved"] svg {
+  color: #2f7d4a;
+}
+
+/* Written answer inside the sheet: one bundle with the question. */
+.sv-answer {
+  display: grid;
+  gap: var(--spacing-2);
+  padding-top: var(--spacing-4);
+  border-top: 1px solid #e3e1ea;
+}
+.sv-answer label {
+  color: #111;
+  font-weight: 700;
+}
+.study-page .problem-sheet .sv-answer textarea {
+  min-height: 9.5rem;
+  padding: 12px;
+  color: #111;
+  background: #fff;
+  border: 1px solid #8f8d99;
+  border-radius: 8px;
+  box-shadow: none;
+  line-height: 1.6;
+  caret-color: #6744c5;
+}
+.study-page .problem-sheet .sv-answer textarea:focus-visible {
+  outline: 3px solid #6744c5;
+  outline-offset: 1px;
+  border-color: #6744c5;
+}
+.study-page .problem-sheet .sv-answer textarea:disabled {
+  background: #f4f4f6;
+  color: #3d3b46;
+}
+.sv-answer-foot {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px var(--spacing-3);
+  min-height: 24px;
+  color: #4d4b57;
+  font-size: 0.875rem;
+  line-height: 1.5;
+  font-variant-numeric: tabular-nums;
+}
+.sv-answer-foot .sv-sheet-foot {
+  margin-inline-start: auto;
+  min-height: 0;
+}
+
+/* ---- Save failure / closed diagnosis, right under the sheet (F5). The
+   error takes the app's common [role="alert"] look (globals.css); the
+   closed diagnosis is a neutral card. ---- */
+.sv-alert {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: var(--spacing-1) var(--spacing-2);
+}
+.study-page .sv-alert[role="alert"] {
+  padding: var(--spacing-3) var(--spacing-4);
+}
+.sv-alert > svg {
+  margin-top: 2px;
+}
+.sv-alert-title {
+  font-weight: 700;
+}
+.sv-alert-body {
+  grid-column: 2;
+  display: grid;
+  justify-items: start;
+  gap: var(--spacing-2);
+  font-size: 0.9375rem;
+  line-height: 1.55;
+}
+.study-page .sv-alert.sv-alert-info {
+  padding: var(--spacing-3) var(--spacing-4);
+  border: 1px solid var(--color-border-emphasized);
+  border-radius: var(--radius-container);
+  background: var(--color-background-card);
+}
+.sv-alert-info .sv-alert-body {
+  color: var(--color-text-secondary);
+}
+.sv-alert-info > svg {
+  color: var(--color-icon-secondary);
+}
+/* Text inside the tinted alert takes the alert's color (Astryx p/button
+   colors would win otherwise). */
+.study-page .sv-alert[role="alert"] :is(p, span) {
+  color: inherit;
+}
+.study-page .sv-alert[role="alert"] .astryx-button {
+  border-color: currentColor;
+  background: transparent;
+  color: var(--color-on-error-muted);
+}
+
+/* ---- 이전 · 다음 ---- */
+.sv-actions {
+  display: flex;
+  gap: var(--spacing-3);
+}
+.sv-actions > .astryx-button {
+  flex: 1;
+  min-width: 0;
+}
+/* F26: an off "다음" reads as off — muted surface, not a faded purple. */
+.study-page
+  .sv-actions
+  .astryx-button[aria-disabled="true"][data-variant="primary"] {
+  opacity: 1;
+  background: var(--color-background-muted);
+  color: var(--color-text-secondary);
+  box-shadow: none;
+  border: 1px dashed var(--color-border-emphasized);
+}
+.study-page
+  .sv-actions
+  .astryx-button[aria-disabled="true"][data-variant="secondary"] {
+  opacity: 0.55;
+}
+.sv-hint {
+  margin-top: calc(var(--spacing-2) * -1);
+  color: var(--color-text-secondary);
+  font-size: 0.875rem;
+  text-align: end;
+}
+.sv-inline-err {
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+  font-size: 0.9375rem;
+  line-height: 1.5;
+}
+.sv-inline-err svg {
+  flex: none;
+  margin-top: 3px;
+}
+.study-page .sv-inline-err[role="alert"] span,
+.sv-dialog .sv-inline-err[role="alert"] span {
+  color: inherit;
+}
+
+/* ---- Question list (F11): answered / current / not saved, not by color
+   alone (check / filled + aria-current / alert icon, plus words). ---- */
+.sv-nav {
+  display: grid;
+  gap: var(--spacing-3);
+  min-width: 0;
+  padding: var(--spacing-4);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-container);
+  background: var(--color-background-card);
+}
+.sv-nav-head {
+  display: grid;
+  gap: 2px;
+}
+.sv-nav h2 {
+  font-size: 1rem;
+  font-weight: 700;
+}
+.sv-nav-count {
+  color: var(--color-text-secondary);
+  font-size: 0.875rem;
+  font-variant-numeric: tabular-nums;
+}
+.study-page .sv-disclose {
+  display: none;
+}
+.sv-nav-body {
+  display: grid;
+  gap: var(--spacing-3);
+}
+.sv-chips {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(44px, 1fr));
+  gap: 8px;
+  list-style: none;
+  padding: 0;
+  margin: 0;
+}
+.study-page .sv-chip {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 100%;
+  min-height: 44px;
+  padding: 0;
+  border: 1px solid var(--color-border-emphasized);
+  border-radius: var(--radius-element);
+  background: var(--color-background-card);
+  color: var(--color-text-primary);
+  font: inherit;
+  font-size: 0.9375rem;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  /* Two-digit numbers never break (the page's overflow-wrap: anywhere
+     made the grid item shrink to one digit). */
+  overflow-wrap: normal;
+  white-space: nowrap;
+}
+.study-page .sv-chip:hover {
+  border-color: var(--color-accent);
+}
+.sv-chip .sv-mark {
+  position: absolute;
+  top: 3px;
+  right: 3px;
+  display: grid;
+  line-height: 0;
+}
+.study-page .sv-chip[data-state="answered"] {
+  border-color: transparent;
+  background: var(--color-accent-muted);
+  color: var(--color-text-accent);
+}
+.study-page .sv-chip[aria-current="step"] {
+  border: 2px solid var(--color-accent);
+  background: var(--color-accent);
+  color: var(--color-on-accent);
+  font-weight: 800;
+}
+.study-page .sv-chip[data-state="error"] {
+  border: 2px solid var(--app-danger);
+  color: var(--app-danger);
+}
+.study-page .sv-chip[data-state="error"][aria-current="step"] {
+  background: var(--color-background-card);
+  color: var(--app-danger);
+  box-shadow:
+    inset 0 0 0 2px var(--color-background-card),
+    inset 0 0 0 4px var(--app-danger);
+}
+.sv-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px var(--spacing-3);
+  padding: 0;
+  margin: 0;
+  list-style: none;
+  color: var(--color-text-secondary);
+  font-size: 0.8125rem;
+}
+.sv-legend li {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.sv-key {
+  position: relative;
+  display: inline-grid;
+  place-items: center;
+  width: 20px;
+  height: 20px;
+  border-radius: 5px;
+  border: 1px solid var(--color-border-emphasized);
+  line-height: 0;
+}
+.sv-key[data-k="answered"] {
+  border-color: transparent;
+  background: var(--color-accent-muted);
+  color: var(--color-text-accent);
+}
+.sv-key[data-k="current"] {
+  border: 2px solid var(--color-accent);
+  background: var(--color-accent);
+}
+.sv-key[data-k="error"] {
+  border: 2px solid var(--app-danger);
+  color: var(--app-danger);
+}
+.sv-nav-foot {
+  padding-top: var(--spacing-3);
+  border-top: 1px solid var(--color-border);
+  color: var(--color-text-secondary);
+  font-size: 0.875rem;
+  line-height: 1.5;
+}
+.sv-nav-foot strong {
+  color: var(--color-text-primary);
+}
+
+/* One column (phones, narrow desktops): the list folds into one row button
+   (F11), `aria-expanded`. */
+@container (max-width: 55.99rem) {
+  .sv-nav {
+    padding: 0;
+    gap: 0;
+  }
+  .sv-nav-head {
+    display: none;
+  }
+  .study-page .sv-disclose {
+    display: flex;
+    align-items: center;
+    gap: var(--spacing-2);
+    width: 100%;
+    min-height: 52px;
+    padding: 0 var(--spacing-4);
+    border: 0;
+    border-radius: inherit;
+    background: none;
+    color: var(--color-text-primary);
+    font: inherit;
+    font-weight: 700;
+    text-align: start;
+  }
+  .sv-disclose .sv-nav-count {
+    margin-inline-start: auto;
+    font-weight: 500;
+  }
+  .sv-disclose svg {
+    flex: none;
+    transition: transform 160ms cubic-bezier(0.16, 1, 0.3, 1);
+  }
+  .sv-disclose[aria-expanded="true"] svg {
+    transform: rotate(180deg);
+  }
+  .sv-nav-body {
+    padding: 0 var(--spacing-4) var(--spacing-4);
+  }
+  .sv-nav-body[data-folded] {
+    display: none;
+  }
+}
+
+/* ---- Stage 1 passed (F10): the one accent moment. It fills the column
+   the last question left (min-height from the page), so nothing below or
+   beside it moves. ---- */
+.sv-main-pass {
+  grid-template-rows: auto minmax(0, 1fr);
+}
+.sv-pass {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: center;
+  align-content: center;
+  gap: var(--spacing-5);
+  padding: var(--spacing-6);
+  border-radius: var(--radius-container);
+  background: var(--color-accent-muted);
+}
+.sv-pass .mascot {
+  width: 160px;
+}
+.sv-pass-text {
+  display: grid;
+  justify-items: start;
+  gap: var(--spacing-2);
+}
+.sv-pass h2 {
+  font-size: 1.625rem;
+  font-weight: 800;
+  line-height: 1.3;
+  color: var(--color-text-primary);
+}
+.sv-pass p {
+  color: var(--color-text-primary);
+  line-height: 1.6;
+}
+.sv-pass .sv-pass-sub {
+  color: var(--color-text-secondary);
+  font-size: 0.9375rem;
+}
+.sv-pass .astryx-button {
+  margin-top: var(--spacing-2);
+}
+@container (max-width: 37.49rem) {
+  .sv-pass {
+    grid-template-columns: minmax(0, 1fr);
+    justify-items: center;
+    text-align: center;
+    padding: var(--spacing-5) var(--spacing-4);
+    gap: var(--spacing-3);
+  }
+  .sv-pass .mascot {
+    width: 128px;
+  }
+  .sv-pass-text {
+    justify-items: center;
+  }
+  .sv-pass .astryx-button {
+    width: 100%;
+  }
+}
+
+/* ---- Load failure (F15): the shared StatusScreen inside an alert that
+   is not tinted. ---- */
+.study-page .sv-load-error[role="alert"] {
+  padding: 0;
+  border-radius: 0;
+  background: none;
+  color: inherit;
+}
+
+/* Icons inside Astryx buttons and links. */
+.sv-icon {
+  display: inline-flex;
+}
+
+/* ---------- Dialogs (Astryx Dialog) ---------- */
+/* F14: one idea per paragraph, apart. */
+.sv-dialog-text {
+  display: grid;
+  gap: var(--spacing-3);
+  line-height: 1.6;
+  word-break: keep-all;
+}
+.sv-dialog-text .sv-quiet {
+  color: var(--color-text-secondary);
+  font-size: 0.9375rem;
+}
+.sv-dialog-foot {
+  display: grid;
+  gap: var(--spacing-3);
+  width: 100%;
+}
+.sv-dialog-foot .sv-inline-err[role="alert"] {
+  padding: var(--spacing-3);
+}
+.sv-dialog-buttons {
+  display: flex;
+  justify-content: flex-end;
+  gap: var(--spacing-2);
+}
+.sv-dialog-buttons .astryx-button {
+  min-width: 7.5rem;
+}
+@media (max-width: 599px) {
+  .sv-dialog-buttons .astryx-button {
+    flex: 1;
+    min-width: 0;
+  }
+}
+/* Grading wait (F2): no close, no buttons; thinking 개념이 + one line. */
+.sv-wait {
+  display: grid;
+  justify-items: center;
+  gap: var(--spacing-2);
+  padding: var(--spacing-4) var(--spacing-2);
+  text-align: center;
+  word-break: keep-all;
+}
+.sv-wait .mascot {
+  width: 132px;
+}
+.sv-wait h2 {
+  font-size: 1.25rem;
+  font-weight: 700;
+  line-height: 1.35;
+}
+.sv-wait p {
+  color: var(--color-text-secondary);
+}
+
+/* F8: what takes focus by script (headings, messages) shows no ring;
+   keyboard focus on controls keeps the global 3px ring. (Beats the global
+   ring's 0,4,2 specificity.) */
+.study-page .sv [tabindex="-1"][tabindex]:focus-visible,
+.sv-dialog [tabindex="-1"][tabindex]:focus-visible {
+  outline: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .sv-disclose svg,
+  .problem-sheet.sv-sheet .choice {
+    transition: none;
+  }
+}
+
+/* Phone: the first screen fits the choices and 이전·다음 above the tab
+   bar. */
+@media (max-width: 599px) {
+  .study-page:has(> .sv-solving) {
+    margin-top: var(--spacing-2);
+  }
+  .sv-solving {
+    gap: var(--spacing-2);
+  }
+  .sv-main {
+    gap: var(--spacing-3);
+  }
+  .study-page .problem-sheet.sv-sheet {
+    padding: 16px;
+    gap: var(--spacing-3);
+  }
+  .problem-sheet.sv-sheet .choice-area > fieldset.stack {
+    gap: 8px;
+  }
+  .problem-sheet.sv-sheet .choice {
+    min-height: 46px;
+  }
+  .sv-sheet-foot {
+    min-height: 20px;
+  }
+}
+
+/* F17: while the written answer is typed on a phone (the keyboard is up),
+   the fixed tab bar steps aside so it never covers the box or its count.
+   It takes no layout room, so nothing moves. */
+@media (max-width: 899px) {
+  html:has(.sv-answer textarea:focus) .phone-tabbar {
+    visibility: hidden;
+  }
+}

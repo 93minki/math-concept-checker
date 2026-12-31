@@ -83,46 +83,52 @@ export const accountItem: NavItem = {
  * and a bottom tab bar with text under each icon. Phones sign out from
  * `/account`.
  */
-/** Phone header (brand + theme) and bottom tab bar; no hooks of its own. */
-export function PhoneNav({
+/** Phone header: brand + theme (no hooks of its own). */
+export function PhoneHeader({ home }: { home: string }) {
+  return (
+    <header className="protected-header">
+      <Link href={home} className="phone-brand">
+        <BrandMark />
+        <strong>{siteName}</strong>
+      </Link>
+      <ThemeButton />
+    </header>
+  );
+}
+
+/**
+ * Phone bottom tab bar (no hooks of its own). The layout puts it after the
+ * page body, so Tab reaches the body first (plan #64 F28); it is fixed to
+ * the bottom of the screen, so where it sits on screen does not change.
+ */
+export function PhoneTabBar({
   items,
-  home,
   pathname,
   section = null,
   fresh = false,
 }: {
   items: NavItem[];
-  home: string;
   pathname: string;
   section?: NavSection;
   fresh?: boolean;
 }) {
   return (
-    <>
-      <header className="protected-header">
-        <Link href={home} className="phone-brand">
-          <BrandMark />
-          <strong>{siteName}</strong>
+    <nav aria-label="주 메뉴" className="phone-tabbar">
+      {items.map((item) => (
+        <Link
+          key={item.href}
+          href={item.href}
+          aria-current={item.current(pathname, section) ? "page" : undefined}
+        >
+          <span className="phone-tab-icon">
+            {item.icon}
+            {item.dot && fresh && <NewDot />}
+          </span>
+          <span>{item.label}</span>
+          {item.dot && fresh && <NewWords />}
         </Link>
-        <ThemeButton />
-      </header>
-      <nav aria-label="주 메뉴" className="phone-tabbar">
-        {items.map((item) => (
-          <Link
-            key={item.href}
-            href={item.href}
-            aria-current={item.current(pathname, section) ? "page" : undefined}
-          >
-            <span className="phone-tab-icon">
-              {item.icon}
-              {item.dot && fresh && <NewDot />}
-            </span>
-            <span>{item.label}</span>
-            {item.dot && fresh && <NewWords />}
-          </Link>
-        ))}
-      </nav>
-    </>
+      ))}
+    </nav>
   );
 }
 
@@ -158,6 +164,11 @@ function useReportsDot(student: boolean, pathname: string) {
   return useMenuFresh() && !onReports;
 }
 
+const menuItems = (admin: boolean) => [
+  ...(admin ? adminItems : studentItems),
+  accountItem,
+];
+
 export default function HomeActions() {
   const pathname = usePathname();
   const section = useNavSection();
@@ -166,7 +177,7 @@ export default function HomeActions() {
   const admin = role === "admin";
   const fresh = useReportsDot(role === "student", pathname);
   const home = admin ? "/admin/reports" : "/";
-  const items = [...(admin ? adminItems : studentItems), accountItem];
+  const items = menuItems(admin);
 
   return (
     <>
@@ -204,14 +215,27 @@ export default function HomeActions() {
           />
         </div>
       </aside>
-      <PhoneNav
-        items={items}
-        home={home}
-        pathname={pathname}
-        section={section}
-        fresh={fresh}
-      />
+      <PhoneHeader home={home} />
       {error && <Banner status="error" title={error} role="alert" />}
     </>
+  );
+}
+
+/**
+ * The phone tab bar as the layout's last child, after the page body (F28).
+ * The dot comes from the store `HomeActions` fills (`useReportsDot`).
+ */
+export function PhoneTabs() {
+  const pathname = usePathname();
+  const section = useNavSection();
+  const role = useAdminRole();
+  const fresh = useMenuFresh() && pathname !== "/reports";
+  return (
+    <PhoneTabBar
+      items={menuItems(role === "admin")}
+      pathname={pathname}
+      section={section}
+      fresh={fresh}
+    />
   );
 }

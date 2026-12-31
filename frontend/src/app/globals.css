@@ -138,9 +138,22 @@ h4:not(.astryx-heading) {
   box-shadow: var(--shadow-low);
   padding: 16px;
 }
+/* The chosen answer: the light theme's accent purple as a fixed value, the
+   sheet is white in both themes (plan #64 F9, was blue #1559a8). */
 .problem-sheet .choice:is(:has(input:checked), [data-selected]) {
-  border-color: #1559a8;
-  background: #e8f2ff;
+  border-color: #6744c5;
+  background: #f1edfc;
+}
+/* Figures inside it: label halos and open dots take the lavender, not
+   white boxes on it (F22). */
+.problem-sheet .choice:is(:has(input:checked), [data-selected]) .figure text {
+  stroke: #f1edfc;
+}
+.problem-sheet
+  .choice:is(:has(input:checked), [data-selected])
+  .figure
+  circle[fill="white"] {
+  fill: #f1edfc;
 }
 .question {
   line-height: 1.6;
@@ -310,14 +323,6 @@ h4:not(.astryx-heading) {
 .privacy-consent .privacy-consent-content p {
   line-height: 1.6;
 }
-.diagnosis-header,
-.diagnosis-heading {
-  min-width: 0;
-}
-.diagnosis-unit-title {
-  min-width: 0;
-  font-size: var(--text-heading-2-size);
-}
 /* Reopened report: unit title + "중1 · 12월 31일 오전 11:29에 시작 · 완료"
    (plan #58 F7, experiments/history-mockups/report-head.html). */
 .report-head {
@@ -335,59 +340,6 @@ h4:not(.astryx-heading) {
   color: var(--color-text-secondary);
   font-size: 0.9375rem;
   word-break: keep-all;
-}
-.diagnosis-stage-row,
-.diagnosis-stage-end {
-  min-width: 0;
-}
-.diagnosis-stage-end {
-  margin-inline-start: auto;
-}
-.diagnosis-stage {
-  align-self: flex-start;
-  padding: var(--spacing-1) var(--spacing-3);
-  border-radius: var(--radius-full);
-  background: var(--color-background-muted);
-  color: var(--color-text-secondary);
-  font-size: var(--text-supporting-size);
-}
-.diagnosis-stage h2 {
-  font-size: inherit;
-  font-weight: var(--font-weight-semibold);
-}
-/* Progress row: the save status is absolutely placed in a reserved slot,
-   so "저장 중…/저장됨" never shifts the bar or the content below. */
-.diagnosis-progress {
-  position: relative;
-  display: flex;
-  align-items: center;
-  min-height: 1.5em;
-  padding-inline-end: 6em;
-}
-.diagnosis-progress .astryx-progress-bar {
-  flex: 1;
-  min-width: 0;
-}
-.diagnosis-save-slot {
-  position: absolute;
-  inset-block: 0;
-  inset-inline-end: 0;
-  width: 5.5em;
-  display: flex;
-  align-items: center;
-  justify-content: flex-end;
-  white-space: nowrap;
-}
-.diagnosis-actions > .astryx-button {
-  flex: 1;
-  min-width: 0;
-}
-@media (width < 37.5rem) {
-  .diagnosis-header {
-    position: sticky;
-    top: 0;
-    z-index: 2;
-  }
 }
 .problem-sheet {
   border-color: color-mix(
@@ -439,12 +391,12 @@ h4:not(.astryx-heading) {
   margin-top: 0.4em;
 }
 .problem-sheet .choice:is(:has(input:checked), [data-selected]) .choice-number {
-  background: #1559a8;
+  background: #6744c5;
   color: #fff;
-  border-color: #1559a8;
+  border-color: #6744c5;
 }
 .problem-sheet .choice:has(input:focus-visible) {
-  outline: 2px solid #1559a8;
+  outline: 2px solid #6744c5;
   outline-offset: 2px;
 }
 .report-choice {

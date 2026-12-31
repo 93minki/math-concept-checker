@@ -12,11 +12,19 @@ export default function Notice({
   label?: string;
 }) {
   const ref = useRef<HTMLDivElement>(null);
+  // Only an error takes focus; a status is read out where it is and does
+  // not pull the reader away (plan #64 F20).
+  const takesFocus = role !== "status";
   useEffect(() => {
-    ref.current?.focus();
-  }, []);
+    if (takesFocus) ref.current?.focus();
+  }, [takesFocus]);
   return (
-    <div ref={ref} role={role} aria-label={label} tabIndex={-1}>
+    <div
+      ref={ref}
+      role={role}
+      aria-label={label}
+      tabIndex={takesFocus ? -1 : undefined}
+    >
       {typeof children === "string" ? (
         <Banner status={role === "alert" ? "error" : "info"} title={children} />
       ) : (

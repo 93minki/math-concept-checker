@@ -462,13 +462,13 @@ test("다른 곳에서 시작해 충돌하면 주 버튼이 이어서 풀기가 
   );
   expect(mocks.push).toHaveBeenCalledWith("/diagnoses/new");
 });
-test("객관식 저장 상태 줄은 항상 있고 선택하면 저장됨이 보인다", async () => {
+test("객관식 저장 상태 줄은 문제 판 아래에 늘 있고 선택하면 저장됨이 보인다", async () => {
   render(<DiagnosisView id="d" />);
   await screen.findByRole("radio", { name: /하나/ });
   expect(
     screen
       .getByRole("status", { name: "답안 저장 상태" })
-      .closest(".diagnosis-progress"),
+      .closest(".problem-sheet"),
   ).toBeTruthy();
   fireEvent.click(screen.getByRole("radio", { name: /하나/ }));
   expect(await screen.findByText("저장 중…")).toBeTruthy();
@@ -487,12 +487,15 @@ test("서술형은 글자 수와 위쪽 저장 상태를 표시한다", async ()
         finishSave = resolve;
       }),
   );
-  expect(count.closest(".problem-sheet")).toBeNull();
+  // The count and the save state sit under the answer box, in the sheet;
+  // the count is outside the live region so typing is not read out.
+  const status = screen.getByRole("status", { name: "답안 저장 상태" });
+  expect(count.closest(".sv-answer")).toBeTruthy();
+  expect(status.closest(".sv-answer-foot")).toBe(count.parentElement);
+  expect(status.contains(count)).toBe(false);
   expect(
-    screen
-      .getByRole("status", { name: "답안 저장 상태" })
-      .closest(".diagnosis-header"),
-  ).toBeTruthy();
+    screen.getByLabelText("풀이와 답").getAttribute("aria-describedby"),
+  ).toBe(count.id);
   vi.useFakeTimers();
   await act(async () => {
     fireEvent.change(screen.getByLabelText("풀이와 답"), {
@@ -515,12 +518,25 @@ test("제출 확인 모달에서 계속 풀기는 제출하지 않는다", async
   fireEvent.change(input, { target: { value: "답" } });
   fireEvent.click(screen.getByRole("button", { name: "제출하기" }));
   const modal = screen.getByRole("dialog", {
-    name: "제출 확인",
+    name: "기본 문제를 제출할까요?",
   }) as HTMLDialogElement;
   expect(modal.open).toBe(true);
-  const confirm = screen.getByRole("button", { name: "제출할게요" });
-  await waitFor(() => expect(document.activeElement).toBe(confirm));
-  const keepSolving = screen.getByRole("button", { name: "계속 풀기" });
+  // F13: the safe choice is focused, and it comes first (F14).
+  const keepSolving = within(modal).getByRole("button", { name: "계속 풀기" });
+  await waitFor(() => expect(document.activeElement).toBe(keepSolving));
+  expect(
+    within(modal)
+      .getAllByRole("button")
+      .filter((button) => !button.closest(".astryx-dialog-header"))
+      .map((button) => button.textContent),
+  ).toEqual(["계속 풀기", "제출할게요"]);
+  // F14: one idea per paragraph.
+  expect(
+    [...modal.querySelectorAll(".sv-dialog-text p")].map((p) => p.textContent),
+  ).toEqual([
+    "2문제에 모두 답했어요. 제출하면 답을 고칠 수 없어요.",
+    "제출하면 오늘 남은 개념 체크가 1번 줄어요. 지금 3번 남았어요.",
+  ]);
   fireEvent.click(keepSolving);
   await waitFor(() => expect(modal.open).toBe(false));
   await waitFor(() =>
@@ -538,7 +554,7 @@ test("객관식은 답하기 전에는 다음이 꺼져 있고 안내가 보인�
   expect(
     screen.getByText("답을 고르면 다음 문제로 넘어갈 수 있어요")
       .previousElementSibling?.className,
-  ).toContain("diagnosis-actions");
+  ).toContain("sv-actions");
   fireEvent.click(await screen.findByRole("radio", { name: /하나/ }));
   expect(
     screen.getByRole("button", { name: "다음" }).getAttribute("aria-disabled"),
@@ -559,7 +575,7 @@ const twoWritten: Diagnosis = {
 test("서술형은 공백만이면 다음이 꺼지고 글자를 쓰면 켜진다", async () => {
   mocks.getDiagnosis.mockResolvedValue(twoWritten);
   render(<DiagnosisView id="d" />);
-  await screen.findByText("1 / 2");
+  await screen.findByRole("heading", { level: 2, name: "기본 문제 1번" });
   expect(
     screen.getByRole("button", { name: "다음" }).getAttribute("aria-disabled"),
   ).toBe("true");
@@ -585,7 +601,7 @@ test("마지막 문제는 답하기 전 제출이 꺼지고 안내가 보인다"
   const input = await screen.findByLabelText("풀이와 답");
   fireEvent.change(input, { target: { value: "첫 답" } });
   fireEvent.click(screen.getByRole("button", { name: "다음" }));
-  await screen.findByText("2 / 2");
+  await screen.findByRole("heading", { level: 2, name: "기본 문제 2번" });
   const submit = screen.getByRole("button", { name: "제출하기" });
   expect(submit.getAttribute("aria-disabled")).toBe("true");
   expect(screen.getByText("답을 쓰면 제출할 수 있어요")).toBeTruthy();
@@ -615,7 +631,7 @@ test("답을 저장하고 모두 답해야 제출한다", async () => {
     }),
   );
   fireEvent.click(await screen.findByRole("button", { name: "다음" }));
-  await screen.findByText("2 / 2");
+  await screen.findByRole("heading", { level: 2, name: "기본 문제 2번" });
   const submit = screen.getByRole("button", { name: "제출하기" });
   const input = screen.getByLabelText("풀이와 답");
   fireEvent.change(input, { target: { value: "  " } });
@@ -639,11 +655,28 @@ test("답을 저장하고 모두 답해야 제출한다", async () => {
   });
   fireEvent.click(submit);
   fireEvent.click(screen.getByRole("button", { name: "제출할게요" }));
+  // F10: a passed card with 개념이, its title focused, then "심화 시작".
+  const passed = await screen.findByRole("heading", {
+    level: 2,
+    name: "기본 문제 통과!",
+  });
+  await waitFor(() => expect(document.activeElement).toBe(passed));
   expect(
-    await screen.findByText(
-      "기본 문제를 잘 풀었어요. 심화 문제 1개를 풀어 볼까요?",
+    screen.getByText(
+      "기본 문제를 잘 풀었어요. 통과한 개념을 더 깊게 묻는 심화 문제 1개가 기다려요.",
     ),
   ).toBeTruthy();
+  expect(
+    passed.closest(".sv-pass")?.querySelector(".mascot-waving"),
+  ).toBeTruthy();
+  expect(screen.queryByRole("radio")).toBeNull();
+  expect(screen.getByText("1단계 제출 완료")).toBeTruthy();
+  fireEvent.click(screen.getByRole("button", { name: "심화 시작" }));
+  const first = await screen.findByRole("heading", {
+    level: 2,
+    name: "심화 문제 1번",
+  });
+  await waitFor(() => expect(document.activeElement).toBe(first));
   expect(
     screen.getByText("심화 문제", { selector: ".question span span" }),
   ).toBeTruthy();
@@ -687,7 +720,9 @@ test("저장된 답은 이어서 보여 주고 답하지 않은 첫 문제에서
     ],
   });
   render(<DiagnosisView id="d" />);
-  expect(await screen.findByText("2 / 2")).toBeTruthy();
+  expect(
+    await screen.findByRole("heading", { level: 2, name: "기본 문제 2번" }),
+  ).toBeTruthy();
   expect(screen.getByLabelText("풀이와 답")).toBeTruthy();
 });
 
@@ -917,8 +952,21 @@ test("채점 실패는 답을 유지하며 안내한다", async () => {
   fireEvent.click(await screen.findByRole("radio", { name: /하나/ }));
   fireEvent.click(await screen.findByRole("button", { name: "제출하기" }));
   fireEvent.click(screen.getByRole("button", { name: "제출할게요" }));
+  // F1: in the dialog, right above its buttons, focused.
+  const error = await screen.findByText(
+    "채점을 하지 못했어요. 답은 그대로 있으니 잠시 뒤 다시 제출해 주세요.",
+  );
+  const alert = error.closest('[role="alert"]') as HTMLElement;
+  // The text is in the DOM a moment before the dialog opens again (its
+  // showModal runs in an effect), so wait for the open dialog.
+  const dialog = await screen.findByRole("dialog", {
+    name: "기본 문제를 제출할까요?",
+  });
+  expect(dialog.contains(alert)).toBe(true);
+  expect(alert.nextElementSibling?.className).toBe("sv-dialog-buttons");
+  await waitFor(() => expect(document.activeElement).toBe(alert));
   expect(
-    await screen.findByText("채점을 하지 못했어요. 잠시 후 다시 제출해 주세요"),
+    within(dialog).getByRole("button", { name: "다시 제출하기" }),
   ).toBeTruthy();
   expect(
     (screen.getByRole("radio", { name: /하나/ }) as HTMLInputElement).checked,
@@ -945,9 +993,13 @@ test("답안 충돌이면 최신 답을 다시 읽는다", async () => {
   fireEvent.click(await screen.findByRole("radio", { name: /하나/ }));
   fireEvent.click(await screen.findByRole("button", { name: "제출하기" }));
   fireEvent.click(screen.getByRole("button", { name: "제출할게요" }));
-  expect(
-    await screen.findByText("답이 바뀌었어요. 다시 제출해 주세요"),
-  ).toBeTruthy();
+  // F4: above the submit button on the page, focused.
+  const error = await screen.findByText(
+    "다른 창에서 답이 바뀌었어요. 확인하고 다시 제출해 주세요.",
+  );
+  const alert = error.closest('[role="alert"]') as HTMLElement;
+  expect(alert.nextElementSibling?.className).toBe("sv-actions");
+  await waitFor(() => expect(document.activeElement).toBe(alert));
   expect(
     (screen.getByRole("radio", { name: /둘/ }) as HTMLInputElement).checked,
   ).toBe(true);
@@ -992,7 +1044,9 @@ test("심화 제출 중 입력을 막고 완료되면 리포트를 연다", asyn
   fireEvent.click(await screen.findByRole("radio", { name: /하나/ }));
   fireEvent.click(await screen.findByRole("button", { name: "제출하기" }));
   fireEvent.click(screen.getByRole("button", { name: "제출할게요" }));
-  expect(await screen.findByText("채점하고 있어요")).toBeTruthy();
+  expect(
+    await screen.findByRole("heading", { name: "채점하고 있어요" }),
+  ).toBeTruthy();
   expect(screen.getByRole("radio", { name: /하나/ }).matches(":disabled")).toBe(
     true,
   );
@@ -1050,7 +1104,7 @@ test("그림 보기는 선택 가능한 2열 배치 영역에 표시한다", asy
     ],
   });
   const { container } = render(<DiagnosisView id="d" />);
-  await screen.findByText("기본 문제 1번");
+  await screen.findByRole("heading", { level: 2, name: "기본 문제 1번" });
   expect(container.querySelector("fieldset.choice-grid")).toBeTruthy();
   expect(screen.getAllByRole("img", { name: "문제 그림" })).toHaveLength(3);
   fireEvent.click(screen.getAllByRole("radio")[0]);
@@ -1123,7 +1177,7 @@ async function openSubmission() {
     target: { value: "답" },
   });
   fireEvent.click(screen.getByRole("button", { name: "제출하기" }));
-  return screen.getByRole("dialog", { name: "제출 확인" });
+  return screen.getByRole("dialog", { name: "기본 문제를 제출할까요?" });
 }
 test("1단계 제출 안내에 남은 횟수를 표시하고 0이면 제출을 막는다", async () => {
   mocks.getQuota.mockResolvedValue({
@@ -1163,7 +1217,7 @@ test("1단계 제출 확인에 남은 횟수를 보이고 서버 429에도 답�
   );
   render(<DiagnosisView id="d" />);
   const dialog = await openSubmission();
-  expect(within(dialog).getByText(/남은 횟수 2/)).toBeTruthy();
+  expect(within(dialog).getByText(/지금 2번 남았어요/)).toBeTruthy();
   fireEvent.click(within(dialog).getByRole("button", { name: "제출할게요" }));
   await waitFor(() =>
     expect(
@@ -1194,10 +1248,17 @@ test("2단계에서 확인 후 직접 끝내고 리포트로 이동한다", asyn
   fireEvent.click(
     await screen.findByRole("button", { name: "여기까지 하고 리포트 보기" }),
   );
-  const dialog = screen.getByRole("dialog", { name: "여기까지 하고 끝내기" });
+  const dialog = screen.getByRole("dialog", {
+    name: "여기까지 하고 리포트를 볼까요?",
+  });
+  // F19: how many are left; [계속 풀기][리포트 보기], 계속 풀기 focused.
   expect(
-    within(dialog).getByText(/남은 심화 문제는 풀지 않은 것으로 처리돼요/),
+    within(dialog).getByText(
+      "답하지 않은 심화 문제 1개는 풀지 않은 것으로 처리돼요.",
+    ),
   ).toBeTruthy();
+  const keep = within(dialog).getByRole("button", { name: "계속 풀기" });
+  await waitFor(() => expect(document.activeElement).toBe(keep));
   fireEvent.click(within(dialog).getByRole("button", { name: "리포트 보기" }));
   await waitFor(() => expect(mocks.stopStage2).toHaveBeenCalledWith("d"));
   expect(
@@ -1368,4 +1429,359 @@ test("풀던 단원 줄은 진행 중인 진단으로 바로 이어 준다", asy
       .getByRole("link", { name: "이어서 풀기" })
       .getAttribute("href"),
   ).toBe("/diagnoses/old");
+});
+
+// ---- 풀이 화면 크리틱 반영 (plan #64) ----
+const fourChoices: Diagnosis = {
+  ...diagnosis,
+  items: [1, 2, 3].map((n) => ({
+    ...diagnosis.items[0],
+    id: n,
+    position: n,
+    body: `문제 ${n}`,
+  })),
+};
+const title = (name: string) =>
+  screen.findByRole("heading", { level: 2, name });
+
+test("문제를 바꾸면 머리로 스크롤하고 새 문제 제목에 포커스한다 (F3, F20)", async () => {
+  const scrollBy = vi.spyOn(window, "scrollBy").mockImplementation(() => {});
+  mocks.getDiagnosis.mockResolvedValue(fourChoices);
+  render(<DiagnosisView id="d" />);
+  fireEvent.click(await screen.findByRole("radio", { name: /하나/ }));
+  // Scrolled down past the head (the next button is low on a phone).
+  const head = document.querySelector(".sv-head") as HTMLElement;
+  const box = vi
+    .spyOn(head, "getBoundingClientRect")
+    .mockReturnValue({ top: -240 } as DOMRect);
+  fireEvent.click(screen.getByRole("button", { name: "다음" }));
+  const second = await title("기본 문제 2번");
+  await waitFor(() => expect(document.activeElement).toBe(second));
+  expect(scrollBy).toHaveBeenCalledWith(0, -256);
+  box.mockRestore();
+  fireEvent.click(screen.getByRole("button", { name: "이전" }));
+  await waitFor(async () =>
+    expect(document.activeElement).toBe(await title("기본 문제 1번")),
+  );
+  // No "Notice" stealing focus: nothing but the title moved it.
+  expect(document.querySelector('[role="status"][tabindex]')).toBeNull();
+  scrollBy.mockRestore();
+});
+
+test("문제 번호 목록은 상태·지금 문제를 알리고 눌러서 옮겨 간다 (F11)", async () => {
+  mocks.getDiagnosis.mockResolvedValue(fourChoices);
+  render(<DiagnosisView id="d" />);
+  fireEvent.click(await screen.findByRole("radio", { name: /하나/ }));
+  await waitFor(() => expect(screen.getByText("저장됨")).toBeTruthy());
+  const list = screen.getByRole("complementary", { name: "기본 문제 번호" });
+  const chips = within(list).getAllByRole("button", {
+    name: /^기본 문제 \d+번/,
+  });
+  expect(chips.map((chip) => chip.getAttribute("aria-label"))).toEqual([
+    "기본 문제 1번, 지금 문제, 답함",
+    "기본 문제 2번, 답 안 함",
+    "기본 문제 3번, 답 안 함",
+  ]);
+  expect(chips[0].getAttribute("aria-current")).toBe("step");
+  expect(chips[1].getAttribute("aria-current")).toBeNull();
+  // Phones fold it into one row button.
+  const toggle = within(list).getByRole("button", { name: /기본 문제 번호/ });
+  expect(toggle.getAttribute("aria-expanded")).toBe("false");
+  fireEvent.click(toggle);
+  expect(toggle.getAttribute("aria-expanded")).toBe("true");
+  fireEvent.click(chips[2]);
+  const third = await title("기본 문제 3번");
+  await waitFor(() => expect(document.activeElement).toBe(third));
+  expect(
+    within(list)
+      .getByRole("button", { name: /^기본 문제 3번/ })
+      .getAttribute("aria-current"),
+  ).toBe("step");
+  // F7: the bar counts answered questions, not where the student is.
+  const bar = screen.getByRole("progressbar", { name: "답한 문제" });
+  expect(bar.getAttribute("aria-valuenow")).toBe("1");
+  expect(bar.getAttribute("aria-valuetext")).toBe("3문제 중 1개 답함");
+});
+
+test("저장에 실패한 문제는 옮겨 가도 목록에 저장 안 됨으로 남는다 (F5)", async () => {
+  mocks.saveAnswer.mockRejectedValue(new TypeError("Failed to fetch"));
+  mocks.getDiagnosis.mockResolvedValue(fourChoices);
+  render(<DiagnosisView id="d" />);
+  fireEvent.click(await screen.findByRole("radio", { name: /하나/ }));
+  const alert = await screen.findByText("1번 답을 저장하지 못했어요.");
+  expect(alert.closest('[role="alert"]')?.textContent).toContain(
+    "인터넷 연결을 확인하고 다시 시도해 주세요.",
+  );
+  expect(
+    screen.getByRole("status", { name: "답안 저장 상태" }).textContent,
+  ).toBe("저장 안 됨");
+  fireEvent.click(screen.getByRole("button", { name: "다음" }));
+  await title("기본 문제 2번");
+  const list = screen.getByRole("complementary", { name: "기본 문제 번호" });
+  expect(
+    within(list).getByRole("button", { name: "기본 문제 1번, 저장 안 됨" }),
+  ).toBeTruthy();
+  // The folded phone list opens so the mark is seen.
+  expect(
+    within(list)
+      .getByRole("button", { name: /기본 문제 번호/ })
+      .getAttribute("aria-expanded"),
+  ).toBe("true");
+  expect(within(list).getAllByText(/저장 안 됨 1/).length).toBeGreaterThan(0);
+});
+
+test("답을 받지 않는 진단(409)은 한 번 알리고 다시 시도하지 않으며 다시 불러온다 (F5)", async () => {
+  mocks.saveAnswer.mockRejectedValue(
+    new ApiError(409, "Stage is not accepting answers"),
+  );
+  render(<DiagnosisView id="d" />);
+  fireEvent.click(await screen.findByRole("radio", { name: /하나/ }));
+  const notice = (
+    await screen.findByText("이미 제출했거나 끝난 진단이에요.")
+  ).closest('[role="status"]') as HTMLElement;
+  await waitFor(() => expect(document.activeElement).toBe(notice));
+  expect(screen.queryByText(/답을 저장하지 못했어요/)).toBeNull();
+  // The sheet takes no more answers and the buttons give way to the notice.
+  expect(screen.getByRole("radio", { name: /둘/ }).matches(":disabled")).toBe(
+    true,
+  );
+  expect(screen.queryByRole("button", { name: "다음" })).toBeNull();
+  expect(mocks.saveAnswer).toHaveBeenCalledTimes(1);
+  mocks.getDiagnosis.mockResolvedValue({
+    ...diagnosis,
+    status: "aborted",
+    abort_reason: "expired",
+  });
+  fireEvent.click(screen.getByRole("button", { name: "진단 다시 불러오기" }));
+  expect(await screen.findByText("기간이 지나 중단된 진단이에요")).toBeTruthy();
+});
+
+test("다른 창에서 답이 바뀌면 보던 문제에 머문다 (F4)", async () => {
+  const answeredBoth: Diagnosis = {
+    ...fourChoices,
+    items: fourChoices.items.slice(0, 2).map((item) => ({
+      ...item,
+      answer: { selected_choice: 1, written_text: null, updated_at: "now" },
+    })),
+  };
+  mocks.getDiagnosis.mockResolvedValue(answeredBoth);
+  mocks.submitStage.mockRejectedValue(
+    new ApiError(409, { code: "answers_changed" }),
+  );
+  window.history.replaceState(null, "", "/diagnoses/d?item=2");
+  try {
+    render(<DiagnosisView id="d" />);
+    await title("기본 문제 2번");
+    fireEvent.click(screen.getByRole("button", { name: "제출하기" }));
+    fireEvent.click(screen.getByRole("button", { name: "제출할게요" }));
+    await screen.findByText(
+      "다른 창에서 답이 바뀌었어요. 확인하고 다시 제출해 주세요.",
+    );
+    // Not back at question 1 (the first one, as a fresh load would).
+    expect(
+      screen.getByRole("heading", { level: 2, name: "기본 문제 2번" }),
+    ).toBeTruthy();
+    expect(mocks.getDiagnosis).toHaveBeenCalledTimes(2);
+  } finally {
+    window.history.replaceState(null, "", "/");
+  }
+});
+
+test.each([
+  [
+    new TypeError("Failed to fetch"),
+    "인터넷 연결이 끊겨 제출하지 못했어요. 연결을 확인하고 다시 제출해 주세요.",
+  ],
+  [
+    new ApiError(500),
+    "제출하지 못했어요. 답은 그대로 있으니 잠시 뒤 다시 제출해 주세요.",
+  ],
+  [
+    new ApiError(429, { code: "daily_limit", limit: 3, used: 3 }),
+    "오늘 개념 체크 3번을 모두 썼어요. 지금 풀어 두면 내일 0시부터 제출할 수 있어요.",
+  ],
+])(
+  "제출 오류는 무슨 일인지 구분해 창 안 버튼 위에 보이고 포커스한다 (F1, %s)",
+  async (failure, text) => {
+    mocks.submitStage.mockRejectedValue(failure);
+    mocks.getDiagnosis.mockResolvedValue({
+      ...diagnosis,
+      items: [diagnosis.items[0]],
+    });
+    render(<DiagnosisView id="d" />);
+    fireEvent.click(await screen.findByRole("radio", { name: /하나/ }));
+    fireEvent.click(await screen.findByRole("button", { name: "제출하기" }));
+    fireEvent.click(screen.getByRole("button", { name: "제출할게요" }));
+    const dialog = await screen.findByRole("dialog", {
+      name: "기본 문제를 제출할까요?",
+    });
+    const alert = (await within(dialog).findByText(text)).closest(
+      '[role="alert"]',
+    ) as HTMLElement;
+    expect(alert.nextElementSibling?.className).toBe("sv-dialog-buttons");
+    await waitFor(() => expect(document.activeElement).toBe(alert));
+    expect(screen.queryByText(/너무 자주/)).toBeNull();
+  },
+);
+
+test("채점하는 동안 창은 닫히지 않고 개념이와 기다릴 일을 알린다 (F2)", async () => {
+  mocks.submitStage.mockReturnValue(new Promise(() => {}));
+  mocks.getDiagnosis.mockResolvedValue({
+    ...diagnosis,
+    items: [diagnosis.items[0]],
+  });
+  render(<DiagnosisView id="d" />);
+  fireEvent.click(await screen.findByRole("radio", { name: /하나/ }));
+  fireEvent.click(await screen.findByRole("button", { name: "제출하기" }));
+  fireEvent.click(screen.getByRole("button", { name: "제출할게요" }));
+  const wait = await screen.findByRole("alertdialog", {
+    name: "채점하고 있어요",
+  });
+  expect((wait as HTMLDialogElement).open).toBe(true);
+  expect(wait.getAttribute("aria-busy")).toBe("true");
+  expect(wait.textContent).toContain(
+    "몇 초 걸려요. 끝나면 바로 다음 화면으로 넘어가요.",
+  );
+  expect(wait.querySelector(".mascot-thinking")).toBeTruthy();
+  expect(within(wait).queryByRole("button")).toBeNull();
+  fireEvent.keyDown(wait, { key: "Escape" });
+  fireEvent.keyDown(document, { key: "Escape" });
+  fireEvent(wait, new Event("cancel", { cancelable: true }));
+  expect((wait as HTMLDialogElement).open).toBe(true);
+  expect(
+    screen.queryByRole("dialog", { name: "기본 문제를 제출할까요?" }),
+  ).toBeNull();
+});
+
+test("제출해 끝나면 맨 위에서 리포트 제목에 포커스한다 (F6)", async () => {
+  const scrollTo = vi.spyOn(window, "scrollTo").mockImplementation(() => {});
+  mocks.getDiagnosis
+    .mockResolvedValueOnce({ ...diagnosis, items: [diagnosis.items[0]] })
+    .mockResolvedValue({ ...completed, items: [completed.items[0]] });
+  mocks.submitStage.mockResolvedValue({
+    status: "completed",
+    report_ready: true,
+  });
+  mocks.getReport.mockReturnValue(new Promise(() => {}));
+  render(<DiagnosisView id="d" />);
+  fireEvent.click(await screen.findByRole("radio", { name: /하나/ }));
+  fireEvent.click(await screen.findByRole("button", { name: "제출하기" }));
+  scrollTo.mockClear();
+  fireEvent.click(screen.getByRole("button", { name: "제출할게요" }));
+  const heading = await screen.findByRole("heading", {
+    level: 1,
+    name: "1. 문자와 식",
+  });
+  await waitFor(() => expect(document.activeElement).toBe(heading));
+  expect(scrollTo).toHaveBeenCalledWith(0, 0);
+  scrollTo.mockRestore();
+});
+
+test("심화 제출 확인은 리포트를 만든다고 하고 횟수를 쓰지 않는다 (F19)", async () => {
+  mocks.getDiagnosis.mockResolvedValue({
+    ...diagnosis,
+    status: "stage2",
+    stage1_submitted_at: "now",
+    items: [
+      ...diagnosis.items,
+      {
+        ...diagnosis.items[0],
+        id: 3,
+        stage: 2,
+        answer: { selected_choice: 2, written_text: null, updated_at: "now" },
+      },
+    ],
+  });
+  render(<DiagnosisView id="d" />);
+  fireEvent.click(await screen.findByRole("button", { name: "제출하기" }));
+  const dialog = screen.getByRole("dialog", {
+    name: "심화 문제를 제출할까요?",
+  });
+  expect(
+    [...dialog.querySelectorAll(".sv-dialog-text p")].map((p) => p.textContent),
+  ).toEqual([
+    "1문제에 모두 답했어요. 제출하면 리포트를 만들어요.",
+    "제출한 뒤에는 답을 고칠 수 없어요. 심화 문제는 개념 체크 횟수를 쓰지 않아요.",
+  ]);
+  expect(mocks.getQuota).toHaveBeenCalledTimes(1);
+  expect(
+    screen.getByText("심화 문제는 개념 체크 횟수를 쓰지 않아요."),
+  ).toBeTruthy();
+});
+
+test("개념 체크를 다 쓴 날은 머리와 번호 목록에서 미리 알린다 (F24)", async () => {
+  mocks.getQuota.mockResolvedValue({
+    limit: 3,
+    used: 3,
+    remaining: 0,
+    unlimited: false,
+    resets_at: null,
+  });
+  render(<DiagnosisView id="d" />);
+  expect(
+    await screen.findByText(
+      "오늘은 풀어 두기만 돼요 · 내일 0시부터 제출할 수 있어요.",
+    ),
+  ).toBeTruthy();
+  const foot = screen.getByText(/오늘 남은 개념 체크/);
+  expect(foot.textContent).toBe(
+    "오늘 남은 개념 체크 0번 · 내일 0시부터 제출할 수 있어요.",
+  );
+  expect(foot.closest(".sv-nav")).toBeTruthy();
+});
+
+test.each([
+  [new TypeError("Failed to fetch"), "진단을 불러오지 못했어요", true],
+  [new ApiError(503), "진단을 불러오지 못했어요", true],
+  [new ApiError(404), "진단을 찾을 수 없어요", false],
+])(
+  "불러오기 실패는 개념이 화면과 다음 행동을 보인다 (F15, %s)",
+  async (failure, heading, retry) => {
+    mocks.getDiagnosis.mockRejectedValueOnce(failure);
+    render(<DiagnosisView id="d" />);
+    const screenTitle = await screen.findByRole("heading", { name: heading });
+    const alert = screenTitle.closest('[role="alert"]') as HTMLElement;
+    expect(alert.querySelector(".mascot-thinking")).toBeTruthy();
+    expect(
+      within(alert)
+        .getByRole("link", { name: "단원 선택으로" })
+        .getAttribute("href"),
+    ).toBe("/");
+    const again = within(alert).queryByRole("button", { name: "다시 시도" });
+    expect(!!again).toBe(retry);
+    if (again) {
+      fireEvent.click(again);
+      expect(
+        await screen.findByRole("heading", { level: 2, name: "기본 문제 1번" }),
+      ).toBeTruthy();
+      expect(mocks.getDiagnosis).toHaveBeenCalledTimes(2);
+    }
+  },
+);
+
+test("끝내는 중 버튼은 화면 읽기에 한국어로 기다림을 알린다 (F18)", async () => {
+  mocks.getDiagnosis.mockResolvedValue({
+    ...diagnosis,
+    status: "stage2",
+    stage1_submitted_at: "now",
+    items: [{ ...diagnosis.items[0], id: 3, stage: 2 }],
+  });
+  mocks.stopStage2.mockReturnValue(new Promise(() => {}));
+  render(<DiagnosisView id="d" />);
+  fireEvent.click(
+    await screen.findByRole("button", { name: "여기까지 하고 리포트 보기" }),
+  );
+  const dialog = screen.getByRole("dialog", {
+    name: "여기까지 하고 리포트를 볼까요?",
+  });
+  fireEvent.click(within(dialog).getByRole("button", { name: "리포트 보기" }));
+  await waitFor(() =>
+    expect(
+      within(dialog).getByRole("button", { name: "리포트 보기" }).textContent,
+    ).toContain("처리하고 있어요"),
+  );
+  expect(dialog.textContent).not.toContain("Loading");
+  // Busy: the dialog does not close.
+  fireEvent(dialog, new Event("cancel", { cancelable: true }));
+  expect((dialog as HTMLDialogElement).open).toBe(true);
 });
