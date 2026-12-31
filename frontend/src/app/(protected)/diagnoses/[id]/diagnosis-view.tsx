@@ -2,7 +2,6 @@
 import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
 import { Dialog, DialogHeader } from "@astryxdesign/core/Dialog";
-import { Heading } from "@astryxdesign/core/Heading";
 import { HStack } from "@astryxdesign/core/HStack";
 import { Layout, LayoutContent, LayoutFooter } from "@astryxdesign/core/Layout";
 import { Link } from "@astryxdesign/core/Link";
@@ -36,6 +35,8 @@ import SolveHeader from "./solve-header";
 import { ChoiceNumber } from "@/components/choice-number";
 import ReportButton from "@/components/report-button";
 import { quotaName } from "@/lib/stage-names";
+import { reportHeadLine } from "@/lib/history-format";
+import { siteName } from "@/lib/site";
 
 type SaveState = "idle" | "saving" | "saved" | "error";
 const initialAnswer = (item: Item): AnswerInput =>
@@ -102,6 +103,34 @@ export default function DiagnosisView({ id }: { id: string }) {
     setIndex(first < 0 ? 0 : first);
   }, []);
   const writable = useRef(false);
+  // F5: the page opens at its top with focus on its title, once per
+  // diagnosis (a report reopened from the history list used to open midway).
+  const shownFor = useRef<string | null>(null);
+  const rootRef = useRef<HTMLElement>(null);
+  useEffect(() => {
+    if (!diagnosis || shownFor.current === diagnosis.id) return;
+    shownFor.current = diagnosis.id;
+    window.scrollTo(0, 0);
+    const title = rootRef.current?.querySelector<HTMLElement>("h1");
+    if (!title) return;
+    if (!title.hasAttribute("tabindex")) title.setAttribute("tabindex", "-1");
+    title.focus({ preventScroll: true });
+  }, [diagnosis]);
+  // F17: the tab names the unit's report. Next.js metadata runs on the
+  // server, which does not have the diagnosis, so the title is set here and
+  // put back when leaving.
+  const reportTitle =
+    diagnosis && diagnosis.status !== "stage1" && diagnosis.status !== "stage2"
+      ? `${diagnosis.unit.name} 리포트 · ${siteName}`
+      : null;
+  useEffect(() => {
+    if (!reportTitle) return;
+    const previous = document.title;
+    document.title = reportTitle;
+    return () => {
+      document.title = previous;
+    };
+  }, [reportTitle]);
   useEffect(() => {
     let active = true;
     void createClient()
@@ -336,7 +365,7 @@ export default function DiagnosisView({ id }: { id: string }) {
           : "답을 고르면 다음 문제로 넘어갈 수 있어요"
       : null;
   return (
-    <VStack gap={4}>
+    <VStack gap={4} ref={rootRef}>
       <Link href="/" isStandalone hasUnderline>
         ← 단원 선택으로
       </Link>
@@ -346,7 +375,14 @@ export default function DiagnosisView({ id }: { id: string }) {
       )}
       {diagnosis && (
         <>
-          {readonly && <Heading level={1}>{diagnosis.unit.name}</Heading>}
+          {readonly && (
+            <div className="report-head">
+              <h1 tabIndex={-1}>
+                {diagnosis.unit.number}. {diagnosis.unit.name}
+              </h1>
+              <p>{reportHeadLine(diagnosis)}</p>
+            </div>
+          )}
           {/* Stopped in stage 1: nothing was graded, so there is no report
               (F-06). A full mascot screen instead of a one-line notice. */}
           {diagnosis.status === "aborted" && !finished && (
@@ -373,15 +409,6 @@ export default function DiagnosisView({ id }: { id: string }) {
                 </HStack>
               }
             />
-          )}
-          {diagnosis.status === "aborted" && finished && (
-            <Notice>
-              {diagnosis.abort_reason === "stopped"
-                ? "직접 끝냄 · 리포트를 확인해요"
-                : diagnosis.abort_reason === "expired"
-                  ? "기간이 지나 중단된 진단이에요"
-                  : "새로 시작해서 중단된 진단이에요"}
-            </Notice>
           )}
           {finished && <ReportView diagnosis={diagnosis} />}
           {stageNotice && !readonly && (

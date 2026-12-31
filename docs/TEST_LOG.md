@@ -745,3 +745,31 @@
 - 원인 분류: 기타 (원격 개발 Supabase를 쓰는 E2E의 일시 실패로 추정)
 - 원인: 코드 변경 없이 그 테스트만 다시 돌리니 통과했고, 전체를 다시 돌려도 11개 모두 통과했다. 실패한 줄과 응답을 남기지 않아 정확한 원인은 확인하지 못했다(추정). 2026-12-30 기록 두 건(리포트 제목 대기, 남은 횟수 조회)에 이어 원격 의존 E2E의 첫 실행 일시 실패가 세 번째다.
 - 해결: 코드 수정 없음. 세 번째라서 다음 계획에서 `e2e-dev`가 실패할 때 실패 줄·응답 코드를 남기도록 보강하는 일을 `PROGRESS.md` 다음 할 일 후보로 올린다.
+
+### 2026-12-31 — backend/tests/test_history.py:test_history_record_reads_embedded_report
+- 작업: 지난 기록 크리틱 반영(#58), F-10
+- 증상: `IndexError: list index out of range` (`HistoryRecord.item`)
+- 원인 분류: 타입·데이터 형식
+- 원인: 리포트가 없는 진단은 PostgREST 포함 조회가 빈 목록 `reports: []`을 주는데, 목록이면 바로 `[0]`을 읽어 빈 목록을 처리하지 않았다.
+- 해결: 목록이 비면 `None`으로 보고 `unit_stage`를 null로 둔다.
+
+### 2026-12-31 — frontend/src/app/(protected)/diagnosis-flow.test.tsx:2단계 중단 리포트 생성 뒤 갱신된 문제 결과를 보여 준다 외 1개
+- 작업: 지난 기록 크리틱 반영(#58), F-10, F-06
+- 증상: `RangeError: Invalid time value` (`formatWhen` ← `reportHeadLine` ← `DiagnosisView`)
+- 원인 분류: 타입·데이터 형식
+- 원인: 새 리포트 머리 줄이 `started_at`을 `Intl.DateTimeFormat`으로 바로 바꿨는데, 시각을 읽을 수 없는 값(테스트 자료의 빈 문자열)이면 `format`이 예외를 던져 화면 전체가 깨졌다.
+- 해결: 날짜를 읽을 수 없으면 빈 글자로 두고 머리 줄에서 시각 부분을 뺀다.
+
+### 2026-12-31 — frontend/src/app/(protected)/history/history.test.tsx:불러오기 실패는 생각하는 개념이와 할 일을 알리고 다시 시도한다
+- 작업: 지난 기록 크리틱 반영(#58), F-10
+- 증상: `findByRole("alert")`가 오류 화면이 아닌 요소를 돌려줌, `getAllByRole("alert")` 길이 2
+- 원인 분류: 테스트 오류
+- 원인: Astryx `ToggleButtonGroup` 등이 화면에 늘 두는 알림 영역(`data-astryx-live-region="assertive"`, `role="alert"`)도 같이 잡혔다. 테스트가 화면의 alert가 하나뿐이라고 가정했다.
+- 해결: 오류 화면(`.hv-error`)이 `role="alert"`인지로 확인한다.
+
+### 2026-12-31 — frontend/e2e/history.spec.tsx:폰에서 Tab 포커스가 아래 탭 바에 가리지 않는다
+- 작업: 지난 기록 크리틱 반영(#58), F-10
+- 증상: `expect(box.bottom).toBeLessThanOrEqual(box.top)` — 735 이하여야 하는데 933.95
+- 원인 분류: 테스트 오류
+- 원인: 탭 바가 본문보다 앞에 있어서, 마지막 카드 다음 Tab은 탭 바가 아니라 페이지 밖으로 나가 `document.activeElement`가 `body`가 됐다. 테스트는 "탭 바 안에 들어가면 멈춘다"만 보고 `body`의 높이(문서 전체)를 포커스 위치로 쟀다.
+- 해결: 포커스가 `main` 밖으로 나가면 멈춘다.

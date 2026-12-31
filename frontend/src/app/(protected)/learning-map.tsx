@@ -79,7 +79,13 @@ function Icon({ children, size = 20 }: { children: ReactNode; size?: number }) {
   );
 }
 /** The mark inside a path dot; half-filled "기본 이해" is drawn by CSS. */
-function DotMark({ state, number }: { state: Progress; number: number }) {
+export function DotMark({
+  state,
+  number,
+}: {
+  state: Progress;
+  number?: number;
+}) {
   if (state === "deep" || state === "done_unknown")
     return (
       <Icon>
@@ -236,14 +242,23 @@ export function Summary({
 
 /**
  * "풀던 단원" + 이어서 풀기: always on phones (decision 5); on desktop only
- * when the unit is in another grade than the one shown (F16).
+ * when the unit is in another grade than the one shown (F16), or always
+ * (`always`, the history page, plan #58 F9).
  */
-export function ResumeBand({ unit, grade }: { unit: Unit; grade: string }) {
+export function ResumeBand({
+  unit,
+  grade,
+  always = false,
+}: {
+  unit: Pick<Unit, "grade" | "number" | "name" | "in_progress_diagnosis_id">;
+  grade?: string;
+  always?: boolean;
+}) {
   return (
     <section
       className="resume-band"
       aria-label="이어서 풀기"
-      data-other-grade={unit.grade !== grade ? "true" : undefined}
+      data-other-grade={always || unit.grade !== grade ? "true" : undefined}
     >
       <p>
         <span className="resume-key">풀던 단원:</span>{" "}

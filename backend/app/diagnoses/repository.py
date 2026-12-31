@@ -21,6 +21,7 @@ from app.diagnoses.schemas import (
     GradingRow,
     HistoryCursor,
     HistoryItem,
+    HistoryRecord,
     Item,
     LatestResult,
     MisconceptionRow,
@@ -37,6 +38,12 @@ from app.profiles import _supabase_client
 from app.settings import Settings, get_settings
 
 T = TypeVar("T")
+# History rows: the unit (with its display ID and number) and the stored
+# report's stage word only, never scores (docs/SCORING.md 5).
+HISTORY_COLUMNS = (
+    "id,status,abort_reason,started_at,stage1_submitted_at,completed_at,aborted_at,"
+    "unit:display_units(id,grade,number,name,publisher),reports(unit_stage)"
+)
 
 
 class AnswerConflict(Exception):
@@ -58,8 +65,13 @@ class DiagnosesRepository(Protocol):
     def in_progress(self, user_id: UUID) -> list[Diagnosis]: ...
     def latest_results(self, user_id: UUID) -> dict[int, LatestResult]: ...
     def list_diagnoses(
-        self, user_id: UUID, limit: int, before: HistoryCursor | None
+        self,
+        user_id: UUID,
+        limit: int,
+        before: HistoryCursor | None,
+        unit_id: int | None = None,
     ) -> list[HistoryItem]: ...
+    def all_history(self, user_id: UUID) -> list[HistoryItem]: ...
     def start(
         self, user_id: UUID, unit_id: int, restart: bool, ids: list[UUID]
     ) -> StartResult: ...
@@ -152,27 +164,51 @@ class SupabaseDiagnoses:
         self.client.rpc("diagnosis_expire", {"p_user_id": str(user_id)}).execute()
 
     def list_diagnoses(
-        self, user_id: UUID, limit: int, before: HistoryCursor | None
+        self,
+        user_id: UUID,
+        limit: int,
+        before: HistoryCursor | None,
+        unit_id: int | None = None,
     ) -> list[HistoryItem]:
         query = (
             self.client.table("diagnoses")
-            .select(
-                "id,status,abort_reason,started_at,stage1_submitted_at,completed_at,aborted_at,unit:display_units(grade,name,publisher)"
-            )
+            .select(HISTORY_COLUMNS)
             .eq("user_id", str(user_id))
         )
+        if unit_id is not None:
+            query = query.eq("display_unit_id", unit_id)
         if before is not None:
             timestamp = before.started_at.isoformat()
             query = query.or_(
                 f"started_at.lt.{timestamp},and(started_at.eq.{timestamp},id.lt.{before.id})"
             )
-        return TypeAdapter(list[HistoryItem]).validate_python(
+        rows = TypeAdapter(list[HistoryRecord]).validate_python(
             query.order("started_at", desc=True)
             .order("id", desc=True)
             .limit(limit)
             .execute()
             .data
         )
+        return [row.item() for row in rows]
+
+    def all_history(self, user_id: UUID) -> list[HistoryItem]:
+        result: list[HistoryItem] = []
+        offset = 0
+        while True:
+            rows = TypeAdapter(list[HistoryRecord]).validate_python(
+                self.client.table("diagnoses")
+                .select(HISTORY_COLUMNS)
+                .eq("user_id", str(user_id))
+                .order("started_at", desc=True)
+                .order("id", desc=True)
+                .range(offset, offset + 499)
+                .execute()
+                .data
+            )
+            result.extend(row.item() for row in rows)
+            if len(rows) < 500:
+                return result
+            offset += len(rows)
 
     def units(self) -> list[Unit]:
         return TypeAdapter(list[Unit]).validate_python(

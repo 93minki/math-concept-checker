@@ -71,7 +71,7 @@ export type Diagnosis = {
   abort_reason: "expired" | "restarted" | "stopped" | null;
   started_at: string;
   stage1_submitted_at: string | null;
-  unit: Pick<Unit, "id" | "grade" | "name" | "publisher" | "status">;
+  unit: Pick<Unit, "id" | "grade" | "number" | "name" | "publisher" | "status">;
   items: Item[];
 };
 export type HistoryItem = {
@@ -82,9 +82,25 @@ export type HistoryItem = {
   stage1_submitted_at: string | null;
   completed_at: string | null;
   aborted_at: string | null;
-  unit: Pick<Unit, "grade" | "name" | "publisher">;
+  /** The stored report's stage word; null without a report. */
+  unit_stage: string | null;
+  unit: Pick<Unit, "id" | "grade" | "number" | "name" | "publisher">;
 };
 export type HistoryPage = { items: HistoryItem[]; next_before: string | null };
+/** One card on the history page (`GET /diagnoses/units`). */
+export type HistoryUnitSummary = {
+  unit: HistoryItem["unit"];
+  /** The latest try with a result or in progress, else the latest try. */
+  latest: HistoryItem;
+  /** Tries that are not "stopped before stage 1" (in progress counts). */
+  attempt_count: number;
+  no_result_count: number;
+  no_result_first_at: string | null;
+  no_result_last_at: string | null;
+  /** Up to three finished results' stages, oldest first. */
+  stage_trail: (string | null)[];
+  last_activity_at: string;
+};
 
 export class ApiError extends Error {
   constructor(
@@ -148,11 +164,14 @@ export function isDailyLimit(error: unknown): error is ApiError {
   );
 }
 export const getUnits = () => request<Unit[]>("/units");
-export const getHistory = (limit = 20, before?: string) => {
+export const getHistory = (limit = 20, before?: string, unitId?: number) => {
   const params = new URLSearchParams({ limit: String(limit) });
   if (before !== undefined) params.set("before", before);
+  if (unitId !== undefined) params.set("unit_id", String(unitId));
   return request<HistoryPage>(`/diagnoses?${params}`);
 };
+export const getHistoryUnits = () =>
+  request<HistoryUnitSummary[]>("/diagnoses/units");
 export const startDiagnosis = (display_unit_id: number, restart: boolean) =>
   request<{ diagnosis_id: string }>("/diagnoses", {
     method: "POST",

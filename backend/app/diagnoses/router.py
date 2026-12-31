@@ -12,11 +12,13 @@ from pydantic import ValidationError
 
 from app.auth import AuthUser, get_current_user
 from app.diagnoses.ai import DiagnosisAI, get_ai
+from app.diagnoses.history import unit_summaries
 from app.diagnoses.repository import AnswerConflict, DiagnosesRepository, get_diagnoses
 from app.diagnoses.schemas import (
     AnswerInput,
     Diagnosis,
     HistoryCursor,
+    HistoryUnitSummary,
     StartInput,
     Unit,
     UnitResponse,
@@ -179,6 +181,7 @@ def list_diagnoses(
     repo: Repo,
     limit: Annotated[int, Query(ge=1, le=50)] = 20,
     before: Annotated[str | None, Query(max_length=512)] = None,
+    unit_id: Annotated[int | None, Query(ge=1)] = None,
 ) -> dict[str, object]:
     cursor = None
     if before is not None:
@@ -187,7 +190,7 @@ def list_diagnoses(
             cursor = HistoryCursor.model_validate_json(decoded)
         except (ValueError, binascii.Error, ValidationError) as exc:
             raise HTTPException(status_code=422, detail="Invalid cursor") from exc
-    rows = repo.list_diagnoses(user.id, limit + 1, cursor)
+    rows = repo.list_diagnoses(user.id, limit + 1, cursor, unit_id)
     items = rows[:limit]
     next_before = None
     if len(rows) > limit:
@@ -198,6 +201,12 @@ def list_diagnoses(
             .encode()
         ).decode()
     return {"items": items, "next_before": next_before}
+
+
+@router.get("/diagnoses/units", response_model=list[HistoryUnitSummary])
+def list_history_units(user: User, repo: Repo) -> list[HistoryUnitSummary]:
+    """The history page's cards: one per unit the user has diagnosed."""
+    return unit_summaries(repo.all_history(user.id))
 
 
 @router.post("/diagnoses", status_code=201)
@@ -280,6 +289,7 @@ def get_diagnosis(diagnosis_id: UUID, user: User, repo: Repo) -> dict[str, objec
         "unit": {
             "id": unit.id,
             "grade": unit.grade,
+            "number": unit.number,
             "name": unit.name,
             "publisher": unit.publisher,
             "status": status,
