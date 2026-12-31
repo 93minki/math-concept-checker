@@ -4,17 +4,29 @@ import {
   ToggleButtonGroup,
 } from "@astryxdesign/core/ToggleButton";
 import Link from "next/link";
-import type { ReactNode, Ref } from "react";
+import {
+  Fragment,
+  useState,
+  type KeyboardEvent,
+  type ReactNode,
+  type Ref,
+} from "react";
 import type { HistoryItem, HistoryUnitSummary } from "@/lib/diagnosis-api";
 import {
   endNote,
+  formatClock,
+  formatDay,
   formatDayRange,
   formatWhen,
+  isFinished,
   isInProgress,
   isNoResult,
+  noReportNote,
   noResultText,
   rowState,
+  rowTime,
   stageState,
+  stageWord,
   statusWords,
   unitTitle,
 } from "@/lib/history-format";
@@ -23,8 +35,9 @@ import { DotMark, ResumeBand } from "../learning-map";
 import "./history.css";
 
 /**
- * The history page's markup (plan #58, mockup A). Pure: `history.tsx` owns
+ * The history page's markup (plan #58, mockup A). `history.tsx` owns
  * loading, paging, focus and the remembered view; e2e renders this as is.
+ * The only state here is the grade chips' keyboard focus (re-critique F12).
  */
 
 function Icon({ children, size }: { children: ReactNode; size: number }) {
@@ -52,6 +65,13 @@ const Chevron = () => (
     </Icon>
   </span>
 );
+const DownChevron = () => (
+  <span className="hv-chev">
+    <Icon size={18}>
+      <path d="m6 9 6 6 6-6" />
+    </Icon>
+  </span>
+);
 const NoneDot = () => (
   <span className="hv-none-dot" aria-hidden="true">
     <Icon size={16}>
@@ -64,7 +84,9 @@ export type GradeFilter = Grade | "all";
 
 /**
  * One try as a link: point, (title), "status · date", and a note when it
- * ended early. The status sits inside the link so it is part of its name.
+ * ended early or has no report yet. The status sits inside the link so it
+ * is part of its name. A try in progress has no arrow: the "풀던 단원"
+ * band above is the one place that asks to go on (re-critique F7).
  */
 export function HistoryRow({
   item,
@@ -72,70 +94,51 @@ export function HistoryRow({
   onOpen,
 }: {
   item: HistoryItem;
+  /** The head row: unit title and the full date. Earlier rows sit under a
+   * date heading, so they show the unit nowhere and the time only. */
   withTitle?: boolean;
-  onOpen?: (id: string) => void;
+  onOpen?: (item: HistoryItem) => void;
 }) {
-  const note = endNote(item);
+  const note =
+    endNote(item) ??
+    (isFinished(item) && item.unit_stage === null ? noReportNote : null);
   const state = rowState(item);
+  const time = rowTime(item);
   return (
     <Link
       className="hv-row search-node"
       data-state={state}
       data-diagnosis-id={item.id}
       href={`/diagnoses/${encodeURIComponent(item.id)}`}
-      onClick={() => onOpen?.(item.id)}
+      onClick={() => onOpen?.(item)}
     >
       <span className="path-dot" aria-hidden="true">
         <DotMark state={state} />
       </span>
       <span className="hv-text">
         {withTitle && <span className="hv-title">{unitTitle(item.unit)}</span>}
+        {/* Re-critique F10: "·" goes with the date, so a narrow line never
+            ends on it; when the date wraps, the "·" sits in the clipped
+            gutter left of the line (history.css), so no line starts with
+            it either. */}
         <span className="hv-meta">
-          <span className="hv-stage">
-            {statusWords(item)}
-            <span className="sep"> ·</span>
-          </span>{" "}
-          <span className="nw">
-            <time dateTime={item.started_at}>
-              {formatWhen(item.started_at)}
-              {isInProgress(item) && " 시작"}
-            </time>
+          <span className="hv-meta-line">
+            <span className="hv-stage">{statusWords(item)}</span>{" "}
+            <span className="nw">
+              {/* The space is inside the fixed-width mark, so a wrapped
+                  date lines up with the status above it. */}
+              <span className="sep">· </span>
+              <time dateTime={time.at}>
+                {withTitle ? formatWhen(time.at) : formatClock(time.at)}{" "}
+                {time.verb}
+              </time>
+            </span>
           </span>
         </span>
         {note && <span className="hv-note">{note}</span>}
       </span>
-      <Chevron />
+      {!isInProgress(item) && <Chevron />}
     </Link>
-  );
-}
-
-/** A unit whose tries all stopped before stage 1: words, not a link (F4). */
-function NoResultHead({ card }: { card: HistoryUnitSummary }) {
-  const { latest } = card;
-  return (
-    <div className="hv-row hv-row-none">
-      <NoneDot />
-      <span className="hv-text">
-        <span className="hv-title">{unitTitle(card.unit)}</span>
-        <span className="hv-meta">
-          <span className="hv-stage">
-            결과 없음<span className="sep"> ·</span>
-          </span>{" "}
-          <span>{noResultText}</span>
-        </span>
-        <span className="hv-note">
-          {card.no_result_count > 1 &&
-          card.no_result_first_at &&
-          card.no_result_last_at ? (
-            `결과 없는 시도 ${card.no_result_count}개 · ${formatDayRange(card.no_result_first_at, card.no_result_last_at)}`
-          ) : (
-            <time dateTime={latest.started_at}>
-              {formatWhen(latest.started_at)} 시작
-            </time>
-          )}
-        </span>
-      </span>
-    </div>
   );
 }
 
@@ -160,21 +163,37 @@ function NoResultLine({ card }: { card: HistoryUnitSummary }) {
   );
 }
 
-/** Small points for the unit's last results, oldest first (decorative). */
-function Trail({ stages }: { stages: (string | null)[] }) {
+/**
+ * The unit's last results in words, oldest first (re-critique F4):
+ * "단계 변화 아직 이해 못 함 → 기본 이해(지금)". "(지금)" marks the head's
+ * own result; the points are the learning map's, decoration only.
+ */
+export function StageChange({ card }: { card: HistoryUnitSummary }) {
+  const stages = card.stage_trail;
   if (stages.length < 2) return null;
+  const withHead = isFinished(card.latest);
   return (
-    <span className="hv-trail" aria-hidden="true">
+    <span className="hv-change">
+      <span className="hv-change-key">단계 변화</span>{" "}
       {stages.map((stage, index) => (
-        <span key={index} className="hv-trail-step">
-          {index > 0 && (
-            <Icon size={12}>
-              <path d="M5 12h14" />
-              <path d="m13 6 6 6-6 6" />
-            </Icon>
-          )}
-          <i className="path-mini" data-state={stageState(stage)} />
-        </span>
+        <Fragment key={index}>
+          {/* The arrow goes with the step after it, so no line ends on
+              "→". */}
+          {index > 0 && " "}
+          <span className="hv-step-wrap">
+            {index > 0 && <span className="hv-arrow">→ </span>}
+            <span
+              className="hv-step search-node"
+              data-state={stageState(stage)}
+            >
+              <span className="path-dot" aria-hidden="true">
+                <DotMark state={stageState(stage)} />
+              </span>
+              {stageWord(stage)}
+              {withHead && index === stages.length - 1 && "(지금)"}
+            </span>
+          </span>
+        </Fragment>
       ))}
     </span>
   );
@@ -196,9 +215,23 @@ export type EarlierState = {
   next: string | null;
   loading: boolean;
   error: boolean;
+  /** What to do after a failure (re-critique F11). */
+  hint?: string;
   /** The first page arrived (or there was nothing to load). */
   loaded: boolean;
 };
+
+/** Rows under one date heading each, in list order (re-critique F8). */
+export function byDay(items: HistoryItem[]) {
+  const days: { day: string; items: HistoryItem[] }[] = [];
+  for (const item of items) {
+    const day = formatDay(rowTime(item).at);
+    const last = days.at(-1);
+    if (last?.day === day) last.items.push(item);
+    else days.push({ day, items: [item] });
+  }
+  return days;
+}
 
 export function UnitCard({
   card,
@@ -215,7 +248,7 @@ export function UnitCard({
   onToggle?: () => void;
   onMore?: () => void;
   onRetry?: () => void;
-  onOpen?: (id: string) => void;
+  onOpen?: (item: HistoryItem) => void;
 }) {
   const count = earlierCount(card);
   const regionId = `history-earlier-${card.unit.id}`;
@@ -224,11 +257,7 @@ export function UnitCard({
   const firstLoad = !!earlier?.loading && !earlier.loaded;
   return (
     <li className="hv-card" data-unit-id={card.unit.id}>
-      {isNoResult(card.latest) ? (
-        <NoResultHead card={card} />
-      ) : (
-        <HistoryRow item={card.latest} onOpen={onOpen} />
-      )}
+      <HistoryRow item={card.latest} onOpen={onOpen} />
       {count > 0 && (
         <>
           <button
@@ -239,22 +268,32 @@ export function UnitCard({
             aria-busy={firstLoad || undefined}
             onClick={onToggle}
           >
-            <span>{open ? `${label} 접기` : label}</span>
-            <Trail stages={card.stage_trail} />
-            <span className="hv-chev">
-              <Icon size={18}>
-                <path d="m6 9 6 6 6-6" />
-              </Icon>
+            <span className="hv-more-text">
+              <span>{open ? `${label} 접기` : label}</span>
+              <StageChange card={card} />
             </span>
+            <DownChevron />
           </button>
           <div className="hv-earlier" id={regionId} hidden={!open}>
             {items.length > 0 && (
               <ul
+                className="hv-days"
                 aria-label={`${card.unit.grade} ${card.unit.number}. ${card.unit.name} 지난 시도`}
               >
-                {items.map((item) => (
-                  <li key={item.id}>
-                    <HistoryRow item={item} withTitle={false} onOpen={onOpen} />
+                {byDay(items).map(({ day, items: rows }) => (
+                  <li key={day} className="hv-day-group">
+                    <p className="hv-day">{day}</p>
+                    <ul aria-label={day}>
+                      {rows.map((item) => (
+                        <li key={item.id}>
+                          <HistoryRow
+                            item={item}
+                            withTitle={false}
+                            onOpen={onOpen}
+                          />
+                        </li>
+                      ))}
+                    </ul>
                   </li>
                 ))}
               </ul>
@@ -263,8 +302,8 @@ export function UnitCard({
             {earlier?.error && (
               <div className="hv-earlier-foot">
                 <p className="hv-earlier-error">
-                  지난 시도를 불러오지 못했어요. 인터넷 연결을 확인하고 다시
-                  시도해 주세요.
+                  지난 시도를 불러오지 못했어요.{" "}
+                  {earlier.hint ?? "잠시 뒤 다시 시도해 주세요."}
                 </p>
                 <Button
                   label="다시 시도"
@@ -290,6 +329,68 @@ export function UnitCard({
         </>
       )}
     </li>
+  );
+}
+
+/**
+ * Re-critique F1: units whose every try stopped before stage 1 gather at
+ * the end of the list in one disclosure; they are words, not links.
+ */
+export function NoResultUnits({
+  cards,
+  open,
+  onToggle,
+}: {
+  cards: HistoryUnitSummary[];
+  open: boolean;
+  onToggle?: () => void;
+}) {
+  if (!cards.length) return null;
+  const regionId = "history-no-result-units";
+  const label = `결과 없이 멈춘 단원 ${cards.length}개`;
+  return (
+    <div className="hv-card hv-stopped">
+      <button
+        type="button"
+        className="hv-more"
+        aria-expanded={open}
+        aria-controls={regionId}
+        onClick={onToggle}
+      >
+        <span className="hv-more-text">
+          <span>{open ? `${label} 접기` : label}</span>
+          <span className="hv-change">{noResultText}</span>
+        </span>
+        <DownChevron />
+      </button>
+      <ul
+        className="hv-earlier"
+        id={regionId}
+        hidden={!open}
+        aria-label={label}
+      >
+        {cards.map((card) => (
+          <li key={card.unit.id} className="hv-row hv-row-none">
+            <NoneDot />
+            <span className="hv-text">
+              <span className="hv-title">{unitTitle(card.unit)}</span>
+              <span className="hv-note">
+                결과 없는 시도 {card.no_result_count}개
+                {card.no_result_first_at && card.no_result_last_at && (
+                  <>
+                    {" · "}
+                    {formatDayRange(
+                      card.no_result_first_at,
+                      card.no_result_last_at,
+                    )}
+                  </>
+                )}
+              </span>
+            </span>
+          </li>
+        ))}
+      </ul>
+    </div>
   );
 }
 
@@ -319,6 +420,69 @@ export function resumeTarget(cards: HistoryUnitSummary[]) {
 export const filterCards = (cards: HistoryUnitSummary[], grade: GradeFilter) =>
   grade === "all" ? cards : cards.filter((card) => card.unit.grade === grade);
 
+const chipValues: GradeFilter[] = ["all", ...grades];
+const keySteps: Record<string, (index: number, last: number) => number> = {
+  ArrowRight: (index, last) => (index === last ? 0 : index + 1),
+  ArrowDown: (index, last) => (index === last ? 0 : index + 1),
+  ArrowLeft: (index, last) => (index === 0 ? last : index - 1),
+  ArrowUp: (index, last) => (index === 0 ? last : index - 1),
+  Home: () => 0,
+  End: (_, last) => last,
+};
+
+/**
+ * Grade chips with one Tab stop (re-critique F12): Astryx
+ * `ToggleButtonGroup` has no arrow keys, so the chips rove their own
+ * tabindex. ←/→ (and ↑/↓) move focus, wrapping; Home/End jump to the
+ * ends; Space/Enter choose, as on any button.
+ */
+export function GradeChips({
+  grade,
+  onGrade,
+}: {
+  grade: GradeFilter;
+  onGrade?: (grade: GradeFilter) => void;
+}) {
+  const [focused, setFocused] = useState<GradeFilter | null>(null);
+  const active = focused ?? grade;
+  function onKeyDown(event: KeyboardEvent<HTMLDivElement>) {
+    const step = keySteps[event.key];
+    if (!step) return;
+    const buttons = [
+      ...event.currentTarget.querySelectorAll<HTMLButtonElement>("button"),
+    ];
+    const from = buttons.indexOf(event.target as HTMLButtonElement);
+    if (from < 0) return;
+    event.preventDefault();
+    const next = step(from, buttons.length - 1);
+    setFocused(chipValues[next]);
+    buttons[next]?.focus();
+  }
+  return (
+    <ToggleButtonGroup
+      label="학년"
+      type="single"
+      value={grade}
+      onChange={(value) => {
+        const next = chipValues.find((item) => item === value) ?? "all";
+        setFocused(next);
+        onGrade?.(next);
+      }}
+      onKeyDown={onKeyDown}
+      size="lg"
+    >
+      {chipValues.map((value) => (
+        <ToggleButton
+          key={value}
+          value={value}
+          label={value === "all" ? "전체" : value}
+          tabIndex={value === active ? 0 : -1}
+        />
+      ))}
+    </ToggleButtonGroup>
+  );
+}
+
 /** Everything below the title once the cards have loaded. */
 export function HistoryCards({
   cards,
@@ -326,22 +490,28 @@ export function HistoryCards({
   onGrade,
   openIds = [],
   earlier = {},
+  noResultOpen = false,
   onToggle,
   onMore,
   onRetry,
   onOpen,
+  onNoResultToggle,
 }: {
   cards: HistoryUnitSummary[];
   grade: GradeFilter;
   onGrade?: (grade: GradeFilter) => void;
   openIds?: number[];
   earlier?: Record<number, EarlierState>;
+  noResultOpen?: boolean;
   onToggle?: (card: HistoryUnitSummary) => void;
   onMore?: (card: HistoryUnitSummary) => void;
   onRetry?: (card: HistoryUnitSummary) => void;
-  onOpen?: (id: string) => void;
+  onOpen?: (item: HistoryItem) => void;
+  onNoResultToggle?: () => void;
 }) {
   const shown = filterCards(cards, grade);
+  const withResult = shown.filter((card) => !isNoResult(card.latest));
+  const stopped = shown.filter((card) => isNoResult(card.latest));
   const resume = resumeTarget(cards);
   return (
     <>
@@ -357,29 +527,16 @@ export function HistoryCards({
         />
       )}
       <div className="hv-filters">
-        <ToggleButtonGroup
-          label="학년"
-          type="single"
-          value={grade}
-          onChange={(value) =>
-            onGrade?.(grades.find((item) => item === value) ?? "all")
-          }
-          size="lg"
-        >
-          <ToggleButton value="all" label="전체" />
-          {grades.map((item) => (
-            <ToggleButton key={item} value={item} label={item} />
-          ))}
-        </ToggleButtonGroup>
+        <GradeChips grade={grade} onGrade={onGrade} />
       </div>
       <p className="hv-live" role="status" aria-live="polite">
         {shown.length
           ? `단원 ${shown.length}개`
           : `${grade === "all" ? "" : `${grade} `}기록이 아직 없어요`}
       </p>
-      {shown.length > 0 && (
+      {withResult.length > 0 && (
         <ul className="hv-cards" aria-label="단원별 기록">
-          {shown.map((card) => (
+          {withResult.map((card) => (
             <UnitCard
               key={card.unit.id}
               card={card}
@@ -393,6 +550,11 @@ export function HistoryCards({
           ))}
         </ul>
       )}
+      <NoResultUnits
+        cards={stopped}
+        open={noResultOpen}
+        onToggle={onNoResultToggle}
+      />
     </>
   );
 }

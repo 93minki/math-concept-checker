@@ -7,7 +7,7 @@ from fastapi.testclient import TestClient
 from test_auth import USER_ID, FakeProfiles, token
 from test_diagnoses import FakeDiagnoses
 
-from app.diagnoses.history import unit_summaries
+from app.diagnoses.history import no_result, shown_at, unit_summaries
 from app.diagnoses.repository import SupabaseDiagnoses, get_diagnoses
 from app.diagnoses.schemas import (
     HistoryCursor,
@@ -32,11 +32,14 @@ class HistoryRepo(FakeDiagnoses):
         limit: int,
         before: HistoryCursor | None,
         unit_id: int | None = None,
+        with_result: bool = False,
     ) -> list[HistoryItem]:
         self.events.append("list")
         rows = [item for owner, item in self.history_rows if owner == user_id]
         if unit_id is not None:
             rows = [r for r in rows if r.unit.id == unit_id]
+        if with_result:
+            rows = [r for r in rows if not no_result(r)]
         if before:
             rows = [
                 r for r in rows if (r.started_at, r.id) < (before.started_at, before.id)
@@ -335,9 +338,11 @@ def test_history_units_summary(
     assert response.status_code == 200
     assert repo.events == ["expire", "all"]
     body = response.json()
-    # Most recent activity first: C (5h ago), A (expired try 10h ago), B.
-    assert [card["unit"]["id"] for card in body] == [13, 3, 4]
-    c, a, b = body
+    # Units with a result first, by the head's shown time (A ended 12h ago,
+    # B 40h ago) even though A's no-result try is newer; the unit with only
+    # no-result tries (C, 5h ago) goes last (re-critique F1, F3).
+    assert [card["unit"]["id"] for card in body] == [3, 4, 13]
+    a, b, c = body
     assert set(a) == {
         "unit",
         "latest",
@@ -346,7 +351,7 @@ def test_history_units_summary(
         "no_result_first_at",
         "no_result_last_at",
         "stage_trail",
-        "last_activity_at",
+        "latest_at",
     }
     assert a["unit"] == {
         "id": 3,
@@ -363,7 +368,8 @@ def test_history_units_summary(
     assert datetime.fromisoformat(a["no_result_first_at"]) == restarted.started_at
     assert datetime.fromisoformat(a["no_result_last_at"]) == expired.started_at
     assert a["stage_trail"] == ["아직 이해 못 함", "기본 이해"]
-    assert datetime.fromisoformat(a["last_activity_at"]) == expired.aborted_at
+    # The head's shown time: when it ended.
+    assert datetime.fromisoformat(a["latest_at"]) == latest.completed_at
     # A completed diagnosis without a report has no stage.
     assert b["latest"]["id"] == str(no_report.id)
     assert b["latest"]["unit_stage"] is None
@@ -375,6 +381,7 @@ def test_history_units_summary(
     assert c["attempt_count"] == 0
     assert c["no_result_count"] == 1
     assert c["stage_trail"] == []
+    assert datetime.fromisoformat(c["latest_at"]) == only_empty.started_at
     text = response.text
     for leaked in ("unit_score", "score", "misconception", "concept"):
         assert leaked not in text
@@ -437,4 +444,100 @@ def test_history_query_filters_unit_and_reads_every_page() -> None:
     assert client.table.return_value.select.call_args_list[-1] == call(
         "id,status,abort_reason,started_at,stage1_submitted_at,completed_at,aborted_at,"
         "unit:display_units(id,grade,number,name,publisher),reports(unit_stage)"
+    )
+
+
+def test_history_shown_time_and_order() -> None:
+    """A stopped stage 2 shows when it ended; an in-progress try when it
+    started. The cards' order follows those times (re-critique F3)."""
+    now = datetime.now(UTC)
+    stopped = _item(UNIT_A, now - timedelta(days=3), "aborted", True, "stopped")
+    running = _item(UNIT_B, now - timedelta(days=2), "stage2")
+    assert shown_at(stopped) == stopped.aborted_at
+    assert shown_at(running) == running.started_at
+    late = _item(UNIT_C, now - timedelta(days=4))
+    late = late.model_copy(update={"completed_at": now - timedelta(hours=1)})
+    cards = unit_summaries([stopped, running, late])
+    assert [card.unit.id for card in cards] == [13, 4, 3]
+    assert [card.latest_at for card in cards] == [
+        late.completed_at,
+        running.started_at,
+        stopped.aborted_at,
+    ]
+
+
+def test_history_with_result_pages_evenly_without_gaps_or_overlap(
+    client: tuple[TestClient, ec.EllipticCurvePrivateKey],
+) -> None:
+    """`with_result=true` leaves out the no-result tries on the server, so
+    every page of one unit holds `limit` results (re-critique F8)."""
+    tc, headers, repo, profiles = _signed_in(client)
+    profiles.complete_signup(USER_ID)
+    now = datetime.now(UTC)
+    for i in range(14):
+        # Every third try stopped before stage 1; pairs share a start time.
+        started = now - timedelta(hours=i // 2)
+        row = (
+            _item(UNIT_A, started, "aborted", False, "restarted")
+            if i % 3 == 0
+            else _item(UNIT_A, started, unit_stage="기본 이해")
+        )
+        repo.history_rows.append((USER_ID, row))
+    stranger = uuid4()
+    for _ in range(3):
+        repo.history_rows.append((stranger, _item(UNIT_A, now, unit_stage="깊이 이해")))
+    expected = [
+        str(item.id)
+        for owner, item in sorted(
+            repo.history_rows,
+            key=lambda pair: (pair[1].started_at, pair[1].id),
+            reverse=True,
+        )
+        if owner == USER_ID and not no_result(item)
+    ]
+    found: list[str] = []
+    sizes: list[int] = []
+    params: dict[str, str | int] = {
+        "limit": 3,
+        "unit_id": UNIT_A.id,
+        "with_result": "true",
+    }
+    while True:
+        response = tc.get("/diagnoses", headers=headers, params=params)
+        assert response.status_code == 200
+        page = response.json()
+        assert all(
+            row["status"] != "aborted" or row["stage1_submitted_at"] is not None
+            for row in page["items"]
+        )
+        sizes.append(len(page["items"]))
+        found.extend(row["id"] for row in page["items"])
+        if page["next_before"] is None:
+            break
+        params["before"] = page["next_before"]
+    assert found == expected
+    assert len(found) == len(set(found))
+    # Even pages: every page but the last is full.
+    assert sizes[:-1] == [3] * (len(sizes) - 1)
+    assert 1 <= sizes[-1] <= 3
+    assert (
+        tc.get(
+            "/diagnoses", headers=headers, params={"with_result": "maybe"}
+        ).status_code
+        == 422
+    )
+
+
+def test_history_query_with_result_leaves_out_no_result_tries() -> None:
+    client = MagicMock()
+    query = client.table.return_value.select.return_value.eq.return_value
+    query.eq.return_value = query
+    query.order.return_value = query
+    query.limit.return_value = query
+    query.execute.return_value.data = []
+    params = MagicMock()
+    query.request.params = params
+    assert SupabaseDiagnoses(client).list_diagnoses(uuid4(), 3, None, 7, True) == []
+    params.add.assert_called_once_with(
+        "not.and", "(status.eq.aborted,stage1_submitted_at.is.null)"
     )

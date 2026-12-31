@@ -146,7 +146,9 @@ class HistoryUnitSummary(BaseModel):
     no_result_first_at: AwareDatetime | None
     no_result_last_at: AwareDatetime | None
     stage_trail: list[str | None]
-    last_activity_at: AwareDatetime
+    # The head row's shown time (when it ended, else when it started); the
+    # cards are ordered by it (re-critique F3).
+    latest_at: AwareDatetime
 
 
 class Item(BaseModel):

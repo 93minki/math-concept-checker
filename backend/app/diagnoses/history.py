@@ -19,21 +19,24 @@ def finished(item: HistoryItem) -> bool:
     )
 
 
-def last_activity(item: HistoryItem) -> datetime:
-    times = [
-        item.started_at,
-        item.stage1_submitted_at,
-        item.completed_at,
-        item.aborted_at,
-    ]
-    return max(t for t in times if t is not None)
+def shown_at(item: HistoryItem) -> datetime:
+    """The time a history row shows (plan #58 re-critique F3): when a
+    finished try ended ("… 끝냄"), else when it started ("… 시작")."""
+    if item.status == "completed" and item.completed_at is not None:
+        return item.completed_at
+    if finished(item) and item.aborted_at is not None:
+        return item.aborted_at
+    return item.started_at
 
 
 def unit_summaries(items: list[HistoryItem]) -> list[HistoryUnitSummary]:
-    """Groups one user's diagnoses by display unit, most recent activity first.
+    """Groups one user's diagnoses by display unit.
 
     `latest` is the unit's most recently started try that has a result or is
     in progress; a unit with only no-result tries shows its latest one.
+    Units with a result come first, newest head time first, so the dates a
+    student reads go from newest to oldest; units with only no-result tries
+    follow (re-critique F1, F3).
     """
     groups: dict[int, list[HistoryItem]] = {}
     for item in sorted(items, key=lambda i: (i.started_at, i.id), reverse=True):
@@ -47,14 +50,16 @@ def unit_summaries(items: list[HistoryItem]) -> list[HistoryUnitSummary]:
             HistoryUnitSummary(
                 unit=group[0].unit,
                 latest=tries[0] if tries else group[0],
+                latest_at=shown_at(tries[0] if tries else group[0]),
                 attempt_count=len(tries),
                 no_result_count=len(empty),
                 no_result_first_at=empty[-1].started_at if empty else None,
                 no_result_last_at=empty[0].started_at if empty else None,
                 stage_trail=[i.unit_stage for i in done[-TRAIL_LENGTH:]],
-                last_activity_at=max(last_activity(i) for i in group),
             )
         )
     return sorted(
-        summaries, key=lambda s: (s.last_activity_at, s.unit.id), reverse=True
+        summaries,
+        key=lambda s: (not no_result(s.latest), s.latest_at, s.unit.id),
+        reverse=True,
     )

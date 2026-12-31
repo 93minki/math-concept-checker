@@ -11,7 +11,8 @@ import {
   type HistoryItem,
   type HistoryUnitSummary,
 } from "@/lib/diagnosis-api";
-import { isNoResult } from "@/lib/history-format";
+import { isFinished, retryHint } from "@/lib/history-format";
+import { markOpenedFromHistory } from "@/lib/history-return";
 import { grades } from "@/lib/unit-progress";
 import { ArrowIcon } from "../learning-map";
 import {
@@ -30,12 +31,17 @@ type Saved = {
   loaded: Record<number, number>;
   /** The diagnosis last opened from here, focused on return. */
   last: string | null;
+  /** "결과 없이 멈춘 단원" is open (re-critique F1). */
+  stoppedOpen: boolean;
 };
 export const historyStorageKey = "history-view";
-const pageSize = 20;
-// A page can hold only no-result tries (hidden); read on a few pages before
-// giving the student a "더 보기" that would add nothing.
-const maxPagesPerLoad = 5;
+// Re-critique F8: the server leaves out the no-result tries
+// (`with_result=true`), so every "더 보기" adds the same number of rows.
+export const pageSize = 10;
+const maxLimit = 50;
+/** How long the row a report was opened from stays tinted (F9). */
+export const returnedMs = 2000;
+export const returnedReducedMs = 3000;
 const emptyEarlier: EarlierState = {
   items: [],
   next: null,
@@ -58,6 +64,7 @@ function readSaved(): Saved | null {
       loaded:
         value.loaded && typeof value.loaded === "object" ? value.loaded : {},
       last: typeof value.last === "string" ? value.last : null,
+      stoppedOpen: value.stoppedOpen === true,
     };
   } catch {
     return null;
@@ -77,18 +84,23 @@ export default function History() {
   const [failed, setFailed] = useState(false);
   const [grade, setGrade] = useState<GradeFilter>("all");
   const [openIds, setOpenIds] = useState<number[]>([]);
+  const [stoppedOpen, setStoppedOpen] = useState(false);
+  const [failHint, setFailHint] = useState("");
   const [earlier, setEarlier] = useState<Record<number, EarlierState>>({});
   const [announce, setAnnounce] = useState("");
   /** Where focus goes once the next render shows it (F3, F11). */
   const [focusTarget, setFocusTarget] = useState<{
     selector: string;
     scroll: boolean;
+    /** Tint the row for a moment: the student came back to it (F9). */
+    returned?: boolean;
   } | null>(null);
   const earlierRef = useRef(earlier);
   const lastRef = useRef<string | null>(null);
   const rootRef = useRef<HTMLDivElement>(null);
   const errorRetryRef = useRef<HTMLButtonElement>(null);
   const restored = useRef(false);
+  const returnedTimer = useRef<number | undefined>(undefined);
   const retried = useRef(false);
 
   const patch = useCallback(
@@ -105,15 +117,15 @@ export default function History() {
   );
 
   /**
-   * Loads the unit's earlier tries (newest first) through the unit filter,
-   * dropping the head and the no-result tries, until `want` new ones came
+   * Loads the unit's earlier results (newest first) through the unit filter
+   * with `with_result=true`, dropping the head, until `want` new ones came
    * or none are left. Returns the new ones, or null on failure.
    */
   const load = useCallback(
     async (
       card: HistoryUnitSummary,
       more: boolean,
-      want = 1,
+      want = pageSize,
     ): Promise<HistoryItem[] | null> => {
       const id = card.unit.id;
       const current = earlierRef.current[id];
@@ -123,21 +135,28 @@ export default function History() {
       patch(id, { loading: true, error: false });
       try {
         const added: HistoryItem[] = [];
-        for (let page = 0; page < maxPagesPerLoad; page++) {
-          const result = await getHistory(pageSize, before, id);
+        do {
+          // The head is the unit's newest result, so it can only be on the
+          // first page: ask for one more there to still add `want`.
+          const head = before === undefined ? 1 : 0;
+          const result = await getHistory(
+            Math.min(maxLimit, want - added.length + head),
+            before,
+            id,
+            true,
+          );
           const seen = new Set([...have, ...added].map((item) => item.id));
           added.push(
             ...result.items.filter(
-              (item) =>
-                item.id !== card.latest.id &&
-                !isNoResult(item) &&
-                !seen.has(item.id),
+              (item) => item.id !== card.latest.id && !seen.has(item.id),
             ),
           );
           before = result.next_before ?? undefined;
-          if (!before || have.length + added.length >= total) break;
-          if (added.length >= want) break;
-        }
+        } while (
+          before &&
+          added.length < want &&
+          have.length + added.length < total
+        );
         const items = [...have, ...added];
         patch(id, {
           items,
@@ -148,7 +167,7 @@ export default function History() {
         return added;
       } catch (error) {
         if (!authRedirect(error, router.push))
-          patch(id, { loading: false, error: true });
+          patch(id, { loading: false, error: true, hint: retryHint() });
         return null;
       }
     },
@@ -164,6 +183,7 @@ export default function History() {
       restored.current = true;
       if (saved) {
         setGrade(saved.grade);
+        setStoppedOpen(saved.stoppedOpen);
         lastRef.current = saved.last;
         const open = saved.open.filter((id) =>
           data.some((card) => card.unit.id === id),
@@ -174,7 +194,7 @@ export default function History() {
           open.map((id) => {
             const card = data.find((item) => item.unit.id === id)!;
             return earlierResults(card) > 0
-              ? load(card, false, saved.loaded[id] ?? 1)
+              ? load(card, false, Math.max(saved.loaded[id] ?? 0, pageSize))
               : null;
           }),
         );
@@ -183,10 +203,14 @@ export default function History() {
           setFocusTarget({
             selector: `.hv-cards a[data-diagnosis-id="${CSS.escape(saved.last)}"]`,
             scroll: true,
+            returned: true,
           });
       } else setCards(data);
     } catch (error) {
-      if (!authRedirect(error, router.push)) setFailed(true);
+      if (!authRedirect(error, router.push)) {
+        setFailHint(retryHint());
+        setFailed(true);
+      }
     }
   }, [load, router]);
 
@@ -199,7 +223,19 @@ export default function History() {
     if (focusTarget.scroll) node.scrollIntoView?.({ block: "center" });
     node.focus({ preventScroll: focusTarget.scroll });
     setFocusTarget(null);
+    if (!focusTarget.returned) return;
+    // Re-critique F9: a mouse user sees no focus ring, so the row is tinted
+    // for a moment. Reduced motion: the tint holds still, then goes.
+    const reduced = window.matchMedia?.(
+      "(prefers-reduced-motion: reduce)",
+    ).matches;
+    node.setAttribute("data-returned", reduced ? "still" : "fade");
+    returnedTimer.current = window.setTimeout(
+      () => node.removeAttribute("data-returned"),
+      reduced ? returnedReducedMs : returnedMs,
+    );
   }, [focusTarget, cards, earlier]);
+  useEffect(() => () => window.clearTimeout(returnedTimer.current), []);
 
   useEffect(() => {
     const timer = window.setTimeout(() => void fetchCards(), 0);
@@ -216,8 +252,9 @@ export default function History() {
         Object.entries(earlier).map(([id, value]) => [id, value.items.length]),
       ),
       last: lastRef.current,
+      stoppedOpen,
     });
-  }, [cards, grade, openIds, earlier]);
+  }, [cards, grade, openIds, earlier, stoppedOpen]);
 
   // A failed retry keeps focus on "다시 시도" (the first failure only
   // announces itself, role="alert").
@@ -271,8 +308,11 @@ export default function History() {
       );
     focusAfter(card, added);
   }
-  function opened(id: string) {
+  function opened(item: HistoryItem) {
+    const { id } = item;
     lastRef.current = id;
+    // A finished one's "← 지난 기록" goes back here (re-critique F5).
+    if (isFinished(item)) markOpenedFromHistory(id);
     writeSaved({
       grade,
       open: openIds,
@@ -283,6 +323,7 @@ export default function History() {
         ]),
       ),
       last: id,
+      stoppedOpen,
     });
   }
   function chooseGrade(value: GradeFilter) {
@@ -309,7 +350,7 @@ export default function History() {
           <StatusScreen
             mood="thinking"
             title="지난 기록을 불러오지 못했어요"
-            description="인터넷 연결을 확인하고 다시 시도해 주세요."
+            description={failHint}
             compact
             actions={
               <Button
@@ -353,6 +394,8 @@ export default function History() {
           onMore={(card) => void more(card)}
           onRetry={(card) => void retry(card)}
           onOpen={opened}
+          noResultOpen={stoppedOpen}
+          onNoResultToggle={() => setStoppedOpen((value) => !value)}
         />
       )}
       <p className="visually-hidden" role="status" aria-live="polite">

@@ -1,11 +1,14 @@
-import { expect, test } from "vitest";
+import { expect, test, vi } from "vitest";
 import type { HistoryItem } from "./diagnosis-api";
 import {
   endNote,
   formatDayRange,
   formatWhen,
+  noResultText,
   reportHeadLine,
+  retryHint,
   rowState,
+  rowTime,
   statusWords,
 } from "./history-format";
 
@@ -49,7 +52,8 @@ test("상태 글자와 점은 단계, 진행 중, 리포트 없는 완료를 구
   expect(rowState({ ...base, unit_stage: "깊이 이해" })).toBe("deep");
   expect(rowState({ ...base, unit_stage: "기본 이해" })).toBe("basic");
   expect(rowState({ ...base, unit_stage: "아직 이해 못 함" })).toBe("not_yet");
-  expect(statusWords(base)).toBe("완료 · 리포트 없음");
+  // Opening it makes the report (re-critique F2).
+  expect(statusWords(base)).toBe("완료 · 리포트 아직 없음");
   expect(rowState(base)).toBe("done_unknown");
   const running = { ...base, status: "stage2" as const };
   expect(statusWords(running)).toBe("진행 중");
@@ -92,4 +96,38 @@ test("다시 연 리포트 머리 줄", () => {
       now,
     ),
   ).toBe("중1 · 12월 31일 오전 11:29에 시작 · 결과 없음");
+});
+
+test("줄의 시각은 끝난 진단이면 끝낸 때, 아니면 시작한 때", () => {
+  expect(rowTime(base)).toEqual({ at: base.completed_at, verb: "끝냄" });
+  const stopped = {
+    ...base,
+    status: "aborted" as const,
+    abort_reason: "stopped" as const,
+    completed_at: null,
+    aborted_at: "2026-12-31T03:00:00Z",
+  };
+  expect(rowTime(stopped)).toEqual({
+    at: "2026-12-31T03:00:00Z",
+    verb: "끝냄",
+  });
+  expect(rowTime({ ...stopped, stage1_submitted_at: null })).toEqual({
+    at: base.started_at,
+    verb: "시작",
+  });
+  expect(rowTime({ ...base, status: "stage2", completed_at: null })).toEqual({
+    at: base.started_at,
+    verb: "시작",
+  });
+});
+
+test("결과 없는 시도는 제출하기 전에 멈췄다고 쓴다", () => {
+  expect(noResultText).toBe("기본 문제를 제출하기 전에 멈췄어요");
+});
+
+test("실패 안내는 오프라인일 때만 인터넷 연결을 말한다", () => {
+  expect(retryHint()).toBe("잠시 뒤 다시 시도해 주세요.");
+  const online = vi.spyOn(navigator, "onLine", "get").mockReturnValue(false);
+  expect(retryHint()).toBe("인터넷 연결을 확인하고 다시 시도해 주세요.");
+  online.mockRestore();
 });

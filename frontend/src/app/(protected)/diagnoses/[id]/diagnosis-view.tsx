@@ -8,7 +8,13 @@ import { Link } from "@astryxdesign/core/Link";
 import { Text } from "@astryxdesign/core/Text";
 import { VStack } from "@astryxdesign/core/VStack";
 import { useRouter } from "next/navigation";
-import { useCallback, useEffect, useRef, useState } from "react";
+import {
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from "react";
 import { ProblemText } from "@/components/problem-text";
 import { Figure } from "@/components/figure";
 import {
@@ -37,6 +43,8 @@ import ReportButton from "@/components/report-button";
 import { quotaName } from "@/lib/stage-names";
 import { reportHeadLine } from "@/lib/history-format";
 import { siteName } from "@/lib/site";
+import { setNavSection } from "@/lib/nav-section";
+import { cameFromHistory } from "@/lib/history-return";
 
 type SaveState = "idle" | "saving" | "saved" | "error";
 const initialAnswer = (item: Item): AnswerInput =>
@@ -116,21 +124,37 @@ export default function DiagnosisView({ id }: { id: string }) {
     if (!title.hasAttribute("tabindex")) title.setAttribute("tabindex", "-1");
     title.focus({ preventScroll: true });
   }, [diagnosis]);
-  // F17: the tab names the unit's report. Next.js metadata runs on the
-  // server, which does not have the diagnosis, so the title is set here and
-  // put back when leaving.
-  const reportTitle =
-    diagnosis && diagnosis.status !== "stage1" && diagnosis.status !== "stage2"
+  // Re-critique F14: the loading screen starts at the top too. Next.js
+  // leaves the scroll alone when the page's top edge is already in view
+  // (opened from low on a long list, it stayed 24px down).
+  useLayoutEffect(() => {
+    window.scrollTo(0, 0);
+  }, [id]);
+  // F17, re-critique F13: the tab names the unit ("… 리포트" once it is
+  // finished). Next.js metadata runs on the server, which does not have the
+  // diagnosis, so the title is set here and put back when leaving.
+  const tabTitle = diagnosis
+    ? diagnosis.status !== "stage1" && diagnosis.status !== "stage2"
       ? `${diagnosis.unit.name} 리포트 · ${siteName}`
-      : null;
+      : `${diagnosis.unit.name} · ${siteName}`
+    : null;
   useEffect(() => {
-    if (!reportTitle) return;
+    if (!tabTitle) return;
     const previous = document.title;
-    document.title = reportTitle;
+    document.title = tabTitle;
     return () => {
       document.title = previous;
     };
-  }, [reportTitle]);
+  }, [tabTitle]);
+  // Re-critique F5: the menu shows where this page belongs, "지난 기록"
+  // for a finished diagnosis and "학습하기" for one in progress.
+  // While loading, a diagnosis opened from the list already counts as past.
+  const past = diagnosis ? readonly : cameFromHistory(id);
+  const section = diagnosis || past ? (past ? "history" : "learn") : null;
+  useEffect(() => {
+    setNavSection(section);
+  }, [section]);
+  useEffect(() => () => setNavSection(null), []);
   useEffect(() => {
     let active = true;
     void createClient()
@@ -366,9 +390,27 @@ export default function DiagnosisView({ id }: { id: string }) {
       : null;
   return (
     <VStack gap={4} ref={rootRef}>
-      <Link href="/" isStandalone hasUnderline>
-        ← 단원 선택으로
-      </Link>
+      {/* Re-critique F5: a finished diagnosis is read from the history
+          list, so its link goes back there (in the browser history when it
+          was opened from the list, so the list is as it was). */}
+      {past ? (
+        <Link
+          href="/history"
+          isStandalone
+          hasUnderline
+          onClick={(event) => {
+            if (!cameFromHistory(id) || window.history.length < 2) return;
+            event.preventDefault();
+            router.back();
+          }}
+        >
+          ← 지난 기록
+        </Link>
+      ) : (
+        <Link href="/" isStandalone hasUnderline>
+          ← 단원 선택으로
+        </Link>
+      )}
       {error && <Notice role="alert">{error}</Notice>}
       {!diagnosis && !error && (
         <StatusScreen mood="waiting" title="진단을 불러오고 있어요." live />

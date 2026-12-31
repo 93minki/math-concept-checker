@@ -137,10 +137,10 @@ a.hv-row:hover {
   overflow-wrap: anywhere;
 }
 .hv-meta {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 0 6px;
+  --sep: 14px;
+  display: block;
+  /* Clips the gutter left of the line that a wrapped "·" falls into. */
+  overflow: hidden;
   color: var(--color-text-secondary);
   font-size: 0.875rem;
   line-height: 1.4;
@@ -150,11 +150,24 @@ a.hv-row:hover {
   color: var(--color-text-primary);
   font-weight: 600;
 }
-/* The "·" stays at the end of the status, never at a line start (F18). */
-.hv-stage .sep {
+/* Re-critique F10: the "·" travels with the date (one nowrap group), so a
+   narrow line never ends on it. Every line starts one gutter (--sep) to the
+   left, outside the clipped box: the status pads itself back in, and a date
+   that wrapped puts only its "·" there, out of sight. */
+.hv-meta-line {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  margin-inline-start: calc(-1 * var(--sep));
+}
+.hv-meta-line > .hv-stage {
+  padding-inline-start: var(--sep);
+}
+.hv-meta .sep {
+  display: inline-block;
+  width: var(--sep);
   color: var(--color-text-secondary);
-  font-weight: 400;
-  white-space: nowrap;
+  text-align: center;
 }
 .hv-meta .nw {
   white-space: nowrap;
@@ -208,14 +221,53 @@ a.hv-row:hover {
 .study-page .hv-card > button.hv-more:hover {
   background: var(--color-background-muted);
 }
-.hv-trail {
+.hv-more-text {
+  display: grid;
+  gap: 2px;
+  flex: 1;
+  min-width: 0;
+}
+/* Re-critique F4: the stage change in words, oldest first, with the
+   learning map's points (decorative) beside each word. */
+.hv-change {
+  color: var(--color-text-secondary);
+  font-size: 0.875rem;
+  font-weight: 400;
+  line-height: 1.5;
+  word-break: keep-all;
+}
+.hv-change-key {
+  margin-inline-end: 2px;
+}
+.hv-step {
+  --dot: 20px;
   display: inline-flex;
   align-items: center;
   gap: 4px;
-  margin-left: auto;
+  color: var(--color-text-primary);
+  font-weight: 600;
+  white-space: nowrap;
+  vertical-align: middle;
 }
-.hv-trail svg {
+.hv-step > .path-dot {
+  box-shadow: none;
+}
+.hv-step > .path-dot svg {
+  width: 12px;
+  height: 12px;
+}
+.hv-step[data-state="basic"] > .path-dot,
+.hv-step[data-state="not_yet"] > .path-dot {
+  border-width: 2px;
+}
+.hv-step-wrap {
+  white-space: nowrap;
+}
+.hv-arrow {
   color: var(--color-text-secondary);
+}
+.hv-more > .hv-chev {
+  align-self: center;
 }
 .hv-more .hv-chev svg {
   transition: transform 160ms var(--ease-out);
@@ -250,6 +302,17 @@ a.hv-row:hover {
 .hv-earlier .hv-meta {
   font-size: 0.9375rem;
 }
+/* Re-critique F8: one small date heading per day. */
+.hv-days {
+  gap: var(--spacing-1);
+}
+.hv-day {
+  padding: 6px var(--spacing-2) 0;
+  color: var(--color-text-secondary);
+  font-size: 0.8125rem;
+  font-weight: 600;
+  line-height: 1.4;
+}
 .hv-earlier-status {
   padding: 4px var(--spacing-2);
   color: var(--color-text-secondary);
@@ -276,13 +339,47 @@ a.hv-row:hover {
   color: inherit;
 }
 
+/* Re-critique F1: units with only no-result tries, folded at the end. Not
+   links: no point column to line up with. */
+.study-page .hv-stopped > button.hv-more {
+  margin-top: 0;
+  padding-inline-start: var(--spacing-2);
+  border-top: 0;
+  border-radius: var(--radius-element);
+}
+.hv-stopped > .hv-earlier {
+  padding-inline-start: 0;
+  list-style: none;
+}
+.hv-stopped .hv-row-none {
+  --dot: 28px;
+  min-height: 52px;
+}
+
+/* Re-critique F9: back from a report, the row it was opened from is
+   tinted for a moment (the focus ring alone shows only for the keyboard). */
+.hv-row[data-returned] {
+  background: var(--color-accent-muted);
+}
+.hv-row[data-returned="fade"] {
+  animation: hv-returned 2s var(--ease-out) forwards;
+}
+@keyframes hv-returned {
+  0%,
+  35% {
+    background: var(--color-accent-muted);
+  }
+  100% {
+    background: transparent;
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   .history-view * {
     transition: none !important;
   }
-}
-.hv-trail-step {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
+  /* Still, then gone (history.tsx removes the mark after a few seconds). */
+  .hv-row[data-returned] {
+    animation: none;
+  }
 }

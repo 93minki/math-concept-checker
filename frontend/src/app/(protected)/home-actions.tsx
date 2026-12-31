@@ -16,26 +16,32 @@ import {
 } from "@/components/nav-icons";
 import { siteName } from "@/lib/site";
 import { useSignOut } from "@/lib/use-sign-out";
+import { type NavSection, useNavSection } from "@/lib/nav-section";
 import { useAdminRole } from "./admin-role";
 
 export type NavItem = {
   href: string;
   label: string;
   icon: ReactNode;
-  current: (pathname: string) => boolean;
+  /** `section`: the place a diagnosis page belongs to (re-critique F5). */
+  current: (pathname: string, section?: NavSection) => boolean;
 };
+const onDiagnosis = (path: string) => path.startsWith("/diagnoses/");
 export const studentItems: NavItem[] = [
   {
     href: "/",
     label: "학습하기",
     icon: <HomeIcon />,
-    current: (path) => path === "/",
+    current: (path, section) =>
+      path === "/" || (onDiagnosis(path) && section === "learn"),
   },
   {
     href: "/history",
     label: "지난 기록",
     icon: <HistoryIcon />,
-    current: (path) => path.startsWith("/history"),
+    current: (path, section) =>
+      path.startsWith("/history") ||
+      (onDiagnosis(path) && section === "history"),
   },
   {
     href: "/reports",
@@ -70,10 +76,12 @@ export function PhoneNav({
   items,
   home,
   pathname,
+  section = null,
 }: {
   items: NavItem[];
   home: string;
   pathname: string;
+  section?: NavSection;
 }) {
   return (
     <>
@@ -89,7 +97,7 @@ export function PhoneNav({
           <Link
             key={item.href}
             href={item.href}
-            aria-current={item.current(pathname) ? "page" : undefined}
+            aria-current={item.current(pathname, section) ? "page" : undefined}
           >
             <span className="phone-tab-icon">{item.icon}</span>
             <span>{item.label}</span>
@@ -102,6 +110,7 @@ export function PhoneNav({
 
 export default function HomeActions() {
   const pathname = usePathname();
+  const section = useNavSection();
   const { signOut, error, busy } = useSignOut();
   const admin = useAdminRole() === "admin";
   const home = admin ? "/admin/reports" : "/";
@@ -119,7 +128,9 @@ export default function HomeActions() {
             <Link
               key={item.href}
               href={item.href}
-              aria-current={item.current(pathname) ? "page" : undefined}
+              aria-current={
+                item.current(pathname, section) ? "page" : undefined
+              }
             >
               {item.icon}
               {item.label}
@@ -137,7 +148,12 @@ export default function HomeActions() {
           />
         </div>
       </aside>
-      <PhoneNav items={items} home={home} pathname={pathname} />
+      <PhoneNav
+        items={items}
+        home={home}
+        pathname={pathname}
+        section={section}
+      />
       {error && <Banner status="error" title={error} role="alert" />}
     </>
   );

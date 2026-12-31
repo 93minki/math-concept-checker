@@ -16,7 +16,8 @@ import {
 } from "@/lib/diagnosis-api";
 import HomeActions from "../home-actions";
 import DiagnosisView from "../diagnoses/[id]/diagnosis-view";
-import History, { historyStorageKey } from "./history";
+import History, { historyStorageKey, returnedMs } from "./history";
+import { markOpenedFromHistory } from "@/lib/history-return";
 
 const mocks = vi.hoisted(() => ({
   getHistory: vi.fn(),
@@ -25,9 +26,10 @@ const mocks = vi.hoisted(() => ({
   getQuota: vi.fn(),
   getReport: vi.fn(),
   push: vi.fn(),
+  back: vi.fn(),
 }));
 vi.mock("next/navigation", () => {
-  const router = { push: mocks.push, refresh: vi.fn() };
+  const router = { push: mocks.push, back: mocks.back, refresh: vi.fn() };
   return { useRouter: () => router, usePathname: () => "/diagnoses/1" };
 });
 vi.mock("@/lib/supabase/client", () => ({
@@ -77,7 +79,7 @@ const summary = (
   no_result_first_at: null,
   no_result_last_at: null,
   stage_trail: [],
-  last_activity_at: latest.started_at,
+  latest_at: latest.completed_at ?? latest.started_at,
   ...over,
 });
 const noResult = (id: string, started: string, u = letters): HistoryItem =>
@@ -147,14 +149,6 @@ afterEach(() => {
   vi.useRealTimers();
 });
 
-const card = (name: RegExp) =>
-  screen
-    .getAllByRole("listitem")
-    .find(
-      (node) =>
-        node.classList.contains("hv-card") && name.test(node.textContent ?? ""),
-    )!;
-
 test("단원 카드를 받은 순서대로 보이고 진행 중 띠와 출판사 한 줄을 둔다", async () => {
   render(<History />);
   expect(await screen.findByText("단원 4개")).toBeTruthy();
@@ -220,15 +214,26 @@ test("상태를 링크 이름 안에 글자로 보인다", async () => {
     document.querySelector<HTMLElement>(
       `.hv-cards a[href="/diagnoses/${id}"]`,
     )!;
+  // A finished try shows when it ended, one in progress when it started
+  // (re-critique F3).
   expect(link("deep").textContent).toBe(
-    "중1 · 3. 문자의 사용과 식깊이 이해 · 12월 31일 오전 11:29",
+    "중1 · 3. 문자의 사용과 식깊이 이해 · 12월 31일 오후 12:29 끝냄",
   );
   expect(link("basic").textContent).toContain("기본 이해 · 12월 31일");
   expect(link("not").textContent).toContain("아직 이해 못 함 ·");
-  expect(link("none").textContent).toContain("완료 · 리포트 없음 ·");
+  // Opening it makes the report, so it is "not yet" (re-critique F2).
+  expect(link("none").textContent).toContain(
+    "완료 · 리포트 아직 없음 · 12월 31일 오후 12:29 끝냄",
+  );
+  expect(link("none").textContent).toContain("열면 리포트를 만들어요");
   expect(link("run").textContent).toContain(
     "진행 중 · 12월 31일 오전 11:29 시작",
   );
+  // The band above asks to go on; the row has no arrow (re-critique F7).
+  expect(link("run").querySelector(".hv-chev")).toBeNull();
+  expect(link("deep").querySelector(".hv-chev")).toBeTruthy();
+  // "·" is bound to the date, so no line ends on it (re-critique F10).
+  expect(link("deep").querySelector(".nw > .sep")).toBeTruthy();
   expect(link("late").textContent).toContain("기간이 지나 끝났어요");
   expect(link("stop").textContent).toContain("심화 일부만 풀었어요");
   expect(link("stop").textContent).toContain("기본 이해");
@@ -242,73 +247,112 @@ test("상태를 링크 이름 안에 글자로 보인다", async () => {
     expect(link(id).getAttribute("data-state")).toBe(state);
   // One line of date in Korean time, as a machine-readable <time>.
   expect(link("deep").querySelector("time")?.getAttribute("dateTime")).toBe(
-    at(11),
+    at(12),
   );
   // Last year's dates keep their year.
   cleanup();
   mocks.getHistoryUnits.mockResolvedValue([
-    summary(item({ id: "old", started_at: "2025-12-31T02:29:00Z" })),
+    summary(
+      item({
+        id: "old",
+        started_at: "2025-12-31T02:29:00Z",
+        completed_at: "2025-12-31T03:29:00Z",
+      }),
+    ),
   ]);
   render(<History />);
-  expect(await screen.findByText("2025년 12월 31일 오전 11:29")).toBeTruthy();
+  expect(
+    await screen.findByText("2025년 12월 31일 오후 12:29 끝냄"),
+  ).toBeTruthy();
 });
 
-test("결과 없는 시도만 있는 단원은 링크가 아닌 글자로 보인다", async () => {
+test("결과 없는 시도만 있는 단원은 목록 끝 한 줄로 모이고 링크가 아니다", async () => {
+  mocks.getHistoryUnits.mockResolvedValue([
+    // The API puts them last; the page keeps them last even if not.
+    cards[3],
+    cards[0],
+    cards[1],
+    cards[2],
+  ]);
   render(<History />);
   await screen.findByText("단원 4개");
-  const shapesCard = card(/기본 도형과 작도/);
-  expect(shapesCard.querySelector("a, button")).toBeNull();
-  expect(shapesCard.textContent).toContain("결과 없음");
-  expect(shapesCard.textContent).toContain("기본 문제를 내기 전에 멈췄어요");
-  expect(shapesCard.textContent).toContain("12월 20일 오후 6:29 시작");
-  // Not faded: the same text colour class as other rows (contrast in e2e).
-  expect(shapesCard.querySelector("[aria-disabled], .is-disabled")).toBeNull();
+  const heads = [...document.querySelectorAll(".hv-cards > .hv-card")].map(
+    (node) => node.getAttribute("data-unit-id"),
+  );
+  expect(heads).toEqual(["13", "3", "4"]);
+  const toggle = screen.getByRole("button", {
+    name: /^결과 없이 멈춘 단원 1개/,
+  });
+  // After the list, folded.
+  expect(
+    document.querySelector(".hv-cards")!.compareDocumentPosition(toggle) &
+      Node.DOCUMENT_POSITION_FOLLOWING,
+  ).toBeTruthy();
+  expect(toggle.textContent).toContain("기본 문제를 제출하기 전에 멈췄어요");
+  const region = document.getElementById(
+    toggle.getAttribute("aria-controls")!,
+  )!;
+  expect(region.hidden).toBe(true);
+  fireEvent.click(toggle);
+  expect(toggle.getAttribute("aria-expanded")).toBe("true");
+  expect(region.hidden).toBe(false);
+  expect(region.textContent).toContain("중1 · 5. 기본 도형과 작도");
+  expect(region.textContent).toContain("결과 없는 시도 1개 · 12월 20일");
+  expect(region.querySelector("a, button")).toBeNull();
+  // Not faded: no disabled look (contrast in e2e).
+  expect(region.querySelector("[aria-disabled], .is-disabled")).toBeNull();
+  expect(
+    JSON.parse(sessionStorage.getItem(historyStorageKey)!).stoppedOpen,
+  ).toBe(true);
 });
 
-test("지난 시도를 펼치면 그 단원 기록을 불러와 첫 항목으로 포커스하고 알린다", async () => {
-  mocks.getHistory
-    .mockResolvedValueOnce({
-      items: [
-        noResult("d7", at(11)),
-        item({ id: "d8" }),
-        noResult("d6", at(20, 30)),
-      ],
-      next_before: "c1",
-    })
-    .mockResolvedValueOnce({
-      items: [
-        item({
-          id: "d3",
-          unit_stage: "아직 이해 못 함",
-          started_at: at(17, 26),
-        }),
-      ],
-      next_before: "c2",
-    });
+test("지난 시도를 펼치면 결과 있는 기록만 불러와 날짜별로 보이고 첫 항목으로 포커스하고 알린다", async () => {
+  mocks.getHistory.mockResolvedValueOnce({
+    items: [
+      item({ id: "d8" }),
+      item({
+        id: "d3",
+        unit_stage: "아직 이해 못 함",
+        started_at: at(17, 26),
+        completed_at: at(18, 26),
+      }),
+    ],
+    next_before: null,
+  });
   render(<History />);
   await screen.findByText("단원 4개");
   const toggle = screen.getByRole("button", { name: /^지난 시도 3개/ });
   expect(toggle.getAttribute("aria-expanded")).toBe("false");
-  // The stage change beside the button is decoration only.
-  expect(toggle.querySelector(".hv-trail")?.getAttribute("aria-hidden")).toBe(
-    "true",
+  // The stage change in words, the head's result marked "(지금)"
+  // (re-critique F4); the points beside the words are decoration.
+  expect(toggle.textContent).toContain(
+    "단계 변화 아직 이해 못 함 → 기본 이해(지금)",
   );
-  expect(toggle.querySelectorAll(".hv-trail .path-mini")).toHaveLength(2);
+  const points = toggle.querySelectorAll(".hv-step .path-dot");
+  expect(points).toHaveLength(2);
+  for (const point of points)
+    expect(point.getAttribute("aria-hidden")).toBe("true");
   fireEvent.click(toggle);
   expect(toggle.getAttribute("aria-expanded")).toBe("true");
   expect(toggle.textContent).toContain("지난 시도 3개 접기");
   await waitFor(() =>
     expect(document.activeElement?.getAttribute("href")).toBe("/diagnoses/d3"),
   );
-  // The head and the no-result tries are skipped; the empty page goes on.
-  expect(mocks.getHistory).toHaveBeenNthCalledWith(1, 20, undefined, 3);
-  expect(mocks.getHistory).toHaveBeenNthCalledWith(2, 20, "c1", 3);
+  // The server leaves out the no-result tries; one more for the head.
+  expect(mocks.getHistory).toHaveBeenCalledTimes(1);
+  expect(mocks.getHistory).toHaveBeenCalledWith(11, undefined, 3, true);
   const region = document.getElementById(
     toggle.getAttribute("aria-controls")!,
   )!;
   expect(within(region).getAllByRole("link")).toHaveLength(1);
-  expect(region.textContent).toContain("아직 이해 못 함 · 12월 26일 오후 5:29");
+  // A date heading per day (re-critique F8).
+  expect(
+    [...region.querySelectorAll(".hv-day")].map((node) => node.textContent),
+  ).toEqual(["12월 26일"]);
+  expect(within(region).getByRole("list", { name: "12월 26일" })).toBeTruthy();
+  expect(region.textContent).toContain("아직 이해 못 함 · 오후 6:29 끝냄");
   expect(region.textContent).toContain("결과 없는 시도 2개");
+  expect(region.textContent).toContain("기본 문제를 제출하기 전에 멈췄어요");
   expect(region.textContent).toContain("12월 30일 ~ 12월 31일");
   expect(screen.getByText("지난 시도 1개를 불러왔어요")).toBeTruthy();
   // All earlier results are loaded, so there is no "더 보기".
@@ -317,49 +361,61 @@ test("지난 시도를 펼치면 그 단원 기록을 불러와 첫 항목으로
   expect(region.hidden).toBe(true);
 });
 
-test("더 보기는 버튼만 불러오는 중이 되고 새 첫 항목으로 포커스하며 실패하면 다시 시도로 간다", async () => {
-  const many = summary(item({ id: "h" }), { attempt_count: 5 });
+const rows = (from: number, to: number) =>
+  Array.from({ length: to - from + 1 }, (_, index) =>
+    item({ id: `e${from + index}` }),
+  );
+
+test("더 보기는 10개씩 늘고 버튼만 불러오는 중이 되며 새 첫 항목으로 포커스하고 실패하면 다시 시도로 간다", async () => {
+  const many = summary(item({ id: "h" }), { attempt_count: 25 });
   mocks.getHistoryUnits.mockResolvedValue([many]);
   let resolveMore: (value: unknown) => void = () => {};
   mocks.getHistory
     .mockResolvedValueOnce({
-      items: [item({ id: "h" }), item({ id: "e1" })],
+      items: [item({ id: "h" }), ...rows(1, 10)],
       next_before: "c1",
     })
     .mockReturnValueOnce(new Promise((resolve) => (resolveMore = resolve)))
-    .mockRejectedValueOnce(new Error("offline"))
-    .mockResolvedValueOnce({
-      items: [item({ id: "e3" }), item({ id: "e4" })],
-      next_before: null,
-    });
+    .mockRejectedValueOnce(new Error("server"))
+    .mockResolvedValueOnce({ items: rows(21, 24), next_before: null });
   render(<History />);
-  fireEvent.click(await screen.findByRole("button", { name: /지난 시도 4개/ }));
+  const toggle = await screen.findByRole("button", { name: /지난 시도 24개/ });
+  fireEvent.click(toggle);
+  const region = document.getElementById(
+    toggle.getAttribute("aria-controls")!,
+  )!;
   const more = await screen.findByRole("button", { name: "더 보기" });
+  expect(within(region).getAllByRole("link")).toHaveLength(10);
   fireEvent.click(more);
   // Only the button shows loading, not the big 개념이 screen (F16).
   await waitFor(() => expect(more.getAttribute("aria-busy")).toBe("true"));
   expect(document.querySelector(".status-screen")).toBeNull();
   await act(async () =>
-    resolveMore({ items: [item({ id: "e2" })], next_before: "c2" }),
+    resolveMore({ items: rows(11, 20), next_before: "c2" }),
   );
   await waitFor(() =>
-    expect(document.activeElement?.getAttribute("href")).toBe("/diagnoses/e2"),
+    expect(document.activeElement?.getAttribute("href")).toBe("/diagnoses/e11"),
   );
-  expect(screen.getByText("1개 더 불러왔어요")).toBeTruthy();
-  expect(mocks.getHistory).toHaveBeenLastCalledWith(20, "c1", 3);
+  expect(within(region).getAllByRole("link")).toHaveLength(20);
+  expect(screen.getByText("10개 더 불러왔어요")).toBeTruthy();
+  expect(mocks.getHistory).toHaveBeenLastCalledWith(10, "c1", 3, true);
   fireEvent.click(screen.getByRole("button", { name: "더 보기" }));
   const retry = await screen.findByRole("button", { name: "다시 시도" });
   await waitFor(() => expect(document.activeElement).toBe(retry));
+  // Online: not the connection, so "잠시 뒤" (re-critique F11).
   expect(
-    screen.getByText(/지난 시도를 불러오지 못했어요. 인터넷 연결을 확인하고/),
+    screen.getByText(
+      "지난 시도를 불러오지 못했어요. 잠시 뒤 다시 시도해 주세요.",
+    ),
   ).toBeTruthy();
   fireEvent.click(retry);
   await waitFor(() =>
-    expect(document.activeElement?.getAttribute("href")).toBe("/diagnoses/e3"),
+    expect(document.activeElement?.getAttribute("href")).toBe("/diagnoses/e21"),
   );
-  expect(mocks.getHistory).toHaveBeenLastCalledWith(20, "c2", 3);
+  expect(mocks.getHistory).toHaveBeenLastCalledWith(10, "c2", 3, true);
+  expect(within(region).getAllByRole("link")).toHaveLength(24);
   expect(screen.queryByRole("button", { name: "더 보기" })).toBeNull();
-  expect(screen.getByText("2개 더 불러왔어요")).toBeTruthy();
+  expect(screen.getByText("4개 더 불러왔어요")).toBeTruthy();
 });
 
 test("학년 칩으로 단원 카드를 거른다", async () => {
@@ -374,6 +430,38 @@ test("학년 칩으로 단원 카드를 거른다", async () => {
   expect(document.querySelector(".hv-cards")).toBeNull();
   fireEvent.click(within(chips).getByRole("button", { name: "전체" }));
   expect(await screen.findByText("단원 4개")).toBeTruthy();
+});
+
+test("학년 칩은 Tab 하나로 들어가 화살표·Home·End로 옮겨 다닌다", async () => {
+  render(<History />);
+  await screen.findByText("단원 4개");
+  const chips = screen.getByRole("group", { name: "학년" });
+  const chip = (name: string) => within(chips).getByRole("button", { name });
+  const stops = () =>
+    within(chips)
+      .getAllByRole("button")
+      .filter((node) => node.tabIndex === 0);
+  // One Tab stop: the chosen chip.
+  expect(stops()).toEqual([chip("전체")]);
+  chip("전체").focus();
+  fireEvent.keyDown(chip("전체"), { key: "ArrowRight" });
+  expect(document.activeElement).toBe(chip("중1"));
+  expect(stops()).toEqual([chip("중1")]);
+  fireEvent.keyDown(chip("중1"), { key: "End" });
+  expect(document.activeElement).toBe(chip("중3"));
+  fireEvent.keyDown(chip("중3"), { key: "ArrowRight" });
+  expect(document.activeElement).toBe(chip("전체"));
+  fireEvent.keyDown(chip("전체"), { key: "ArrowLeft" });
+  expect(document.activeElement).toBe(chip("중3"));
+  fireEvent.keyDown(chip("중3"), { key: "Home" });
+  expect(document.activeElement).toBe(chip("전체"));
+  // Moving focus does not choose; pressing does.
+  expect(screen.getByText("단원 4개")).toBeTruthy();
+  fireEvent.keyDown(chip("전체"), { key: "ArrowRight" });
+  fireEvent.keyDown(chip("중1"), { key: "ArrowRight" });
+  fireEvent.click(chip("중2"));
+  expect(await screen.findByText("단원 1개")).toBeTruthy();
+  expect(stops()).toEqual([chip("중2")]);
 });
 
 test("리포트에서 돌아오면 학년·펼친 카드·불러온 항목을 되살리고 연 항목으로 포커스한다", async () => {
@@ -410,6 +498,13 @@ test("리포트에서 돌아오면 학년·펼친 카드·불러온 항목을 �
     expect(document.activeElement?.getAttribute("href")).toBe("/diagnoses/d3"),
   );
   expect(scrolled).toHaveBeenCalled();
+  // Re-critique F9: the row is tinted for a moment, then not.
+  const back = document.activeElement!;
+  expect(back.getAttribute("data-returned")).toBe("fade");
+  await act(
+    () => new Promise((resolve) => setTimeout(resolve, returnedMs + 100)),
+  );
+  expect(back.hasAttribute("data-returned")).toBe(false);
   expect(screen.getByText("단원 3개")).toBeTruthy();
   expect(
     screen
@@ -447,11 +542,22 @@ test("불러오기 실패는 생각하는 개념이와 할 일을 알리고 다�
   expect(alert.getAttribute("role")).toBe("alert");
   expect(alert.querySelector(".mascot-thinking")).toBeTruthy();
   expect(alert.textContent).toContain("지난 기록을 불러오지 못했어요");
-  expect(alert.textContent).toContain(
-    "인터넷 연결을 확인하고 다시 시도해 주세요.",
-  );
+  // Online: a server failure, so "잠시 뒤" (re-critique F11).
+  expect(alert.textContent).toContain("잠시 뒤 다시 시도해 주세요.");
+  expect(alert.textContent).not.toContain("인터넷 연결");
   fireEvent.click(screen.getByRole("button", { name: "다시 시도" }));
   expect(await screen.findByText("단원 4개")).toBeTruthy();
+});
+
+test("오프라인이면 인터넷 연결을 확인하라고 한다", async () => {
+  const online = vi.spyOn(navigator, "onLine", "get").mockReturnValue(false);
+  mocks.getHistoryUnits.mockRejectedValueOnce(new TypeError("fetch"));
+  render(<History />);
+  await screen.findByText("지난 기록을 불러오지 못했어요");
+  expect(document.querySelector(".hv-error")!.textContent).toContain(
+    "인터넷 연결을 확인하고 다시 시도해 주세요.",
+  );
+  online.mockRestore();
 });
 
 test.each([
@@ -515,8 +621,106 @@ test.each([
     await waitFor(() => expect(document.activeElement).toBe(title));
     expect(scrollTo).toHaveBeenCalledWith(0, 0);
     expect(document.title).toBe("문자의 사용과 식 리포트 · 수학 개념 체커");
+    // Re-critique F5: a finished one links back to the history list.
+    expect(
+      screen.getByRole("link", { name: "← 지난 기록" }).getAttribute("href"),
+    ).toBe("/history");
+    expect(screen.queryByRole("link", { name: "← 단원 선택으로" })).toBeNull();
     cleanup();
     expect(document.title).not.toBe("문자의 사용과 식 리포트 · 수학 개념 체커");
     scrollTo.mockRestore();
   },
 );
+
+test("진단 화면을 불러오는 동안에도 맨 위에서 시작한다", () => {
+  const scrollTo = vi.spyOn(window, "scrollTo").mockImplementation(() => {});
+  mocks.getDiagnosis.mockReturnValue(new Promise(() => {}));
+  render(<DiagnosisView id="loading" />);
+  // Re-critique F14: before the diagnosis arrives.
+  expect(screen.getByText("진단을 불러오고 있어요.")).toBeTruthy();
+  expect(scrollTo).toHaveBeenCalledWith(0, 0);
+  scrollTo.mockRestore();
+});
+
+const current = (name: string) =>
+  within(document.querySelector(".study-sidebar") as HTMLElement)
+    .getByRole("link", { name })
+    .getAttribute("aria-current");
+const tab = (name: string) =>
+  within(document.querySelector(".phone-tabbar") as HTMLElement)
+    .getByRole("link", { name })
+    .getAttribute("aria-current");
+
+test("끝난 진단은 메뉴에서 지난 기록이 현재 구역이고 지난 기록에서 왔으면 뒤로 간다", async () => {
+  const scrollTo = vi.spyOn(window, "scrollTo").mockImplementation(() => {});
+  mocks.getDiagnosis.mockResolvedValue(report);
+  mocks.getReport.mockReturnValue(new Promise(() => {}));
+  markOpenedFromHistory("r1");
+  render(
+    <>
+      <HomeActions />
+      <DiagnosisView id="r1" />
+    </>,
+  );
+  // Opened from the list: "← 지난 기록" even while loading.
+  const back = screen.getByRole("link", { name: "← 지난 기록" });
+  await screen.findByRole("heading", { level: 1, name: "3. 문자의 사용과 식" });
+  expect(current("지난 기록")).toBe("page");
+  expect(current("학습하기")).toBeNull();
+  expect(tab("지난 기록")).toBe("page");
+  expect(tab("학습하기")).toBeNull();
+  // Back in the browser history, so the list comes back as it was.
+  Object.defineProperty(window.history, "length", {
+    configurable: true,
+    value: 3,
+  });
+  fireEvent.click(screen.getByRole("link", { name: "← 지난 기록" }));
+  expect(mocks.back).toHaveBeenCalledTimes(1);
+  expect(back.getAttribute("href")).toBe("/history");
+  cleanup();
+  // Leaving clears the place.
+  render(<HomeActions />);
+  expect(current("지난 기록")).toBeNull();
+  scrollTo.mockRestore();
+});
+
+test("진행 중 진단은 학습하기가 현재 구역이고 탭 제목에 단원 이름을 둔다", async () => {
+  const scrollTo = vi.spyOn(window, "scrollTo").mockImplementation(() => {});
+  mocks.getDiagnosis.mockResolvedValue({
+    ...report,
+    id: "p1",
+    status: "stage1",
+    stage1_submitted_at: null,
+    items: [
+      {
+        id: 1,
+        stage: 1,
+        position: 1,
+        question_type: "multiple_choice",
+        body: "문제",
+        figure: null,
+        choices: [{ no: 1, text: "가", figure: null }],
+        answer: null,
+      },
+    ],
+  } satisfies Diagnosis);
+  render(
+    <>
+      <HomeActions />
+      <DiagnosisView id="p1" />
+    </>,
+  );
+  await waitFor(() =>
+    expect(document.title).toBe("문자의 사용과 식 · 수학 개념 체커"),
+  );
+  expect(current("학습하기")).toBe("page");
+  expect(current("지난 기록")).toBeNull();
+  expect(tab("학습하기")).toBe("page");
+  // The solve screen keeps its own link.
+  expect(
+    screen.getByRole("link", { name: "← 단원 선택으로" }).getAttribute("href"),
+  ).toBe("/");
+  cleanup();
+  expect(document.title).not.toBe("문자의 사용과 식 · 수학 개념 체커");
+  scrollTo.mockRestore();
+});

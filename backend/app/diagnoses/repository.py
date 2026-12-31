@@ -70,6 +70,7 @@ class DiagnosesRepository(Protocol):
         limit: int,
         before: HistoryCursor | None,
         unit_id: int | None = None,
+        with_result: bool = False,
     ) -> list[HistoryItem]: ...
     def all_history(self, user_id: UUID) -> list[HistoryItem]: ...
     def start(
@@ -169,6 +170,7 @@ class SupabaseDiagnoses:
         limit: int,
         before: HistoryCursor | None,
         unit_id: int | None = None,
+        with_result: bool = False,
     ) -> list[HistoryItem]:
         query = (
             self.client.table("diagnoses")
@@ -177,6 +179,12 @@ class SupabaseDiagnoses:
         )
         if unit_id is not None:
             query = query.eq("display_unit_id", unit_id)
+        if with_result:
+            # Leave out the tries stopped before stage 1 (no result, F-10).
+            # `not.and` keeps the cursor's `or` the only `or` parameter.
+            query.request.params = query.request.params.add(
+                "not.and", "(status.eq.aborted,stage1_submitted_at.is.null)"
+            )
         if before is not None:
             timestamp = before.started_at.isoformat()
             query = query.or_(

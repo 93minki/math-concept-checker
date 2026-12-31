@@ -99,7 +99,8 @@ export type HistoryUnitSummary = {
   no_result_last_at: string | null;
   /** Up to three finished results' stages, oldest first. */
   stage_trail: (string | null)[];
-  last_activity_at: string;
+  /** The head's shown time (ended, else started); the cards' order. */
+  latest_at: string;
 };
 
 export class ApiError extends Error {
@@ -164,10 +165,17 @@ export function isDailyLimit(error: unknown): error is ApiError {
   );
 }
 export const getUnits = () => request<Unit[]>("/units");
-export const getHistory = (limit = 20, before?: string, unitId?: number) => {
+export const getHistory = (
+  limit = 20,
+  before?: string,
+  unitId?: number,
+  withResult = false,
+) => {
   const params = new URLSearchParams({ limit: String(limit) });
   if (before !== undefined) params.set("before", before);
   if (unitId !== undefined) params.set("unit_id", String(unitId));
+  // Re-critique F8: leave out the tries stopped before stage 1.
+  if (withResult) params.set("with_result", "true");
   return request<HistoryPage>(`/diagnoses?${params}`);
 };
 export const getHistoryUnits = () =>

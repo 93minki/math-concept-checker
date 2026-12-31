@@ -27,6 +27,11 @@ const formats = {
   time: [withTime(false), withTime(true)],
   day: [dayOnly(false), dayOnly(true)],
 };
+const clockFormat = new Intl.DateTimeFormat("ko-KR", {
+  timeZone: zone,
+  hour: "numeric",
+  minute: "2-digit",
+});
 const sameYear = (date: Date, now: Date) =>
   yearFormat.format(date) === yearFormat.format(now);
 
@@ -44,6 +49,12 @@ export function formatDay(iso: string, now = new Date()) {
   if (Number.isNaN(date.getTime())) return "";
   return formats.day[sameYear(date, now) ? 0 : 1].format(date);
 }
+/** The time of day only, "오후 5:03", under a date heading (F8). */
+export function formatClock(iso: string) {
+  const date = new Date(iso);
+  if (Number.isNaN(date.getTime())) return "";
+  return clockFormat.format(date);
+}
 /** "12월 30일 ~ 12월 31일", or one day when both fall on it. */
 export function formatDayRange(first: string, last: string, now = new Date()) {
   const start = formatDay(first, now);
@@ -58,7 +69,15 @@ export const isInProgress = (item: HistoryItem) =>
   item.status === "stage1" || item.status === "stage2";
 
 export type RowState = Exclude<Progress, "not_started" | "unavailable">;
-export const noResultText = "기본 문제를 내기 전에 멈췄어요";
+export const noResultText = "기본 문제를 제출하기 전에 멈췄어요";
+/**
+ * Re-critique F2: a finished diagnosis without a stored report is not
+ * "without a report" for good, opening it makes one (`GET
+ * /diagnoses/{id}/report`; reports are not counted in F-14's daily limit,
+ * docs/DESIGN.md "하루 개념 체크 횟수 제한").
+ */
+export const noReportWords = "완료 · 리포트 아직 없음";
+export const noReportNote = "열면 리포트를 만들어요";
 
 /** A stored stage word's point; grey "완료" without a report. */
 export function stageState(stage: string | null) {
@@ -76,7 +95,52 @@ export function rowState(item: HistoryItem): RowState {
 export function statusWords(item: HistoryItem) {
   if (isInProgress(item)) return "진행 중";
   if (isNoResult(item)) return "결과 없음";
-  return item.unit_stage ?? "완료 · 리포트 없음";
+  return item.unit_stage ?? noReportWords;
+}
+
+/** A finished try (it has a result or a report to make). */
+export const isFinished = (item: HistoryItem) =>
+  item.status === "completed" ||
+  (item.status === "aborted" && item.stage1_submitted_at !== null);
+
+/**
+ * The time a row shows and what it was (re-critique F3): when a finished
+ * try ended, else when it started. The cards are ordered by the same time
+ * (`latest_at`, backend `history.py` `shown_at`), so the dates read newest
+ * to oldest from the top.
+ */
+export function rowTime(
+  item: Pick<
+    HistoryItem,
+    | "status"
+    | "started_at"
+    | "stage1_submitted_at"
+    | "completed_at"
+    | "aborted_at"
+  >,
+): { at: string; verb: "끝냄" | "시작" } {
+  if (item.status === "completed" && item.completed_at)
+    return { at: item.completed_at, verb: "끝냄" };
+  if (
+    item.status === "aborted" &&
+    item.stage1_submitted_at !== null &&
+    item.aborted_at
+  )
+    return { at: item.aborted_at, verb: "끝냄" };
+  return { at: item.started_at, verb: "시작" };
+}
+
+/** A stored stage as words; a finished result without one is "완료". */
+export const stageWord = (stage: string | null) => stage ?? "완료";
+
+/**
+ * What to do after a failed load (re-critique F11): check the connection
+ * only when the browser says it is offline.
+ */
+export function retryHint() {
+  return typeof navigator !== "undefined" && navigator.onLine === false
+    ? "인터넷 연결을 확인하고 다시 시도해 주세요."
+    : "잠시 뒤 다시 시도해 주세요.";
 }
 
 /**

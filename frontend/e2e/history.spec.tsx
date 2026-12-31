@@ -69,7 +69,7 @@ const card = (
   no_result_first_at: null,
   no_result_last_at: null,
   stage_trail: [],
-  last_activity_at: latest.started_at,
+  latest_at: latest.completed_at ?? latest.aborted_at ?? latest.started_at,
   ...over,
 });
 const cards: HistoryUnitSummary[] = [
@@ -163,7 +163,13 @@ const historyPage = (
   <main className="study-page">
     <div className="history-view">
       <HistoryHead publishers={["동아출판"]} />
-      <HistoryCards cards={cards} grade="all" openIds={[3]} earlier={earlier} />
+      <HistoryCards
+        cards={cards}
+        grade="all"
+        openIds={[3]}
+        earlier={earlier}
+        noResultOpen
+      />
     </div>
   </main>
 );
@@ -266,34 +272,76 @@ for (const theme of ["light", "dark"] as const) {
         expect(text.contrast).toBeGreaterThanOrEqual(4.5);
       await expect(page.locator(".hv-row-none a")).toHaveCount(0);
 
-      // The date is one line and "·" never starts a line (F8, F18).
+      // The date is one line, and "·" goes with it so no line ends on
+      // "·"; when the date wraps, its "·" is clipped, so no line starts
+      // with it either (F8, re-critique F10, measured at 360 and 320).
       const lines = await page.locator(".hv-meta").evaluateAll((nodes) =>
         nodes.map((meta) => {
+          const box = meta.getBoundingClientRect();
           const sep = meta.querySelector(".sep")!.getBoundingClientRect();
+          const time = meta.querySelector("time")!.getClientRects()[0];
           const stage = meta.querySelector(".hv-stage")!;
           const range = document.createRange();
-          range.selectNodeContents(stage.firstChild!);
+          range.selectNodeContents(stage);
           const words = [...range.getClientRects()].at(-1)!;
-          const time = meta.querySelector(".nw");
+          const group = meta.querySelector(".nw")!;
           const line = parseFloat(getComputedStyle(meta).lineHeight);
+          const wrapped = Math.abs(sep.top - words.top) > 2;
           return {
-            sameLine: Math.abs(sep.top - words.top) < 2,
-            timeLines: time
-              ? Math.round(time.getBoundingClientRect().height / line)
-              : 1,
+            text: meta.textContent,
+            withDate: Math.abs(sep.top - time.top) < 2,
+            dateLines: Math.round(group.getBoundingClientRect().height / line),
+            sepShown: wrapped
+              ? sep.right <= box.left + 0.5
+                ? "hidden"
+                : "line start"
+              : sep.left >= box.left - 0.5
+                ? "after status"
+                : "cut",
+            dateStart: Math.round(time.left - box.left),
           };
         }),
       );
+      expect(lines.length).toBeGreaterThan(5);
       for (const line of lines) {
-        expect(line.sameLine).toBe(true);
-        expect(line.timeLines).toBe(1);
+        expect(line, line.text ?? "").toMatchObject({
+          withDate: true,
+          dateLines: 1,
+        });
+        expect(["hidden", "after status"], line.text ?? "").toContain(
+          line.sepShown,
+        );
+        // A wrapped date starts on the text's left line.
+        if (line.sepShown === "hidden")
+          expect(line.dateStart, line.text ?? "").toBeLessThanOrEqual(5);
       }
+      // No line of the stage change ends on "→".
+      for (const arrow of await page
+        .locator(".hv-change .hv-arrow")
+        .evaluateAll((nodes) =>
+          nodes.map((node) => {
+            const step = node.nextElementSibling!.getBoundingClientRect();
+            return Math.abs(node.getBoundingClientRect().top - step.top) < 4;
+          }),
+        ))
+        expect(arrow).toBe(true);
+
+      // Re-critique F4: the stage change is in words; its points are the
+      // learning map's, 20px, beside each word.
+      const steps = page.locator(".hv-change .hv-step");
+      await expect(steps).toHaveCount(2);
+      for (const box of await steps
+        .locator(".path-dot")
+        .evaluateAll((nodes) =>
+          nodes.map((node) => node.getBoundingClientRect().width),
+        ))
+        expect(box).toBe(20);
 
       // One left line (F19): the title, band, chips, count and cards start
       // together.
       const starts = await page
         .locator(
-          ".history-view > :is(.hv-head, .resume-band, .hv-filters, .hv-live, .hv-cards)",
+          ".history-view > :is(.hv-head, .resume-band, .hv-filters, .hv-live, .hv-cards, .hv-stopped)",
         )
         .evaluateAll((nodes) =>
           nodes.map((node) => Math.round(node.getBoundingClientRect().left)),
@@ -321,7 +369,7 @@ for (const theme of ["light", "dark"] as const) {
                 <StatusScreen
                   mood="thinking"
                   title="지난 기록을 불러오지 못했어요"
-                  description="인터넷 연결을 확인하고 다시 시도해 주세요."
+                  description="잠시 뒤 다시 시도해 주세요."
                   compact
                   actions={
                     <Button label="다시 시도" variant="primary" size="lg" />

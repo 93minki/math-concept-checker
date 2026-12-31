@@ -220,10 +220,12 @@ test("진단을 이어 풀고 리포트를 확인한 뒤 다른 변형을 받는
   // report and stored math rendered by KaTeX.
   const finishedId = diagnosisId(page);
   const finished = await openHistory(page, finishedId);
-  // A finished row shows its unit stage, or "완료 · 리포트 없음" (F1).
+  // A finished row shows its unit stage, or "완료 · 리포트 아직 없음"
+  // (F1, re-critique F2), and when it ended (re-critique F3).
   await expect(finished).toContainText(
-    /깊이 이해|기본 이해|아직 이해 못 함|완료 · 리포트 없음/,
+    /깊이 이해|기본 이해|아직 이해 못 함|완료 · 리포트 아직 없음/,
   );
+  await expect(finished).toContainText(/끝냄/);
   await finished.click();
   await expect(page).toHaveURL(new RegExp(`/diagnoses/${finishedId}$`));
   await expect(
@@ -235,7 +237,19 @@ test("진단을 이어 풀고 리포트를 확인한 뒤 다른 변형을 받는
   await expect(page.locator(".katex").first()).toBeVisible();
   await expect(page.getByText("수식을 표시하지 못했어요")).toHaveCount(0);
   await noHorizontalOverflow(page);
-  await page.getByRole("link", { name: "← 단원 선택으로" }).click();
+  // Re-critique F5: the report belongs to "지난 기록" in the menu, and its
+  // link goes back to the list it was opened from.
+  const menu = page.getByRole("navigation", { name: "주 메뉴" });
+  await expect(
+    menu.getByRole("link", { name: "지난 기록", exact: true }),
+  ).toHaveAttribute("aria-current", "page");
+  await page.getByRole("link", { name: "← 지난 기록" }).click();
+  await expect(page).toHaveURL(/\/history$/);
+  await expect(
+    page.locator(`.hv-cards a[href="/diagnoses/${finishedId}"]`),
+  ).toBeFocused();
+  await menu.getByRole("link", { name: "학습하기", exact: true }).click();
+  await expect(page).toHaveURL(/\/$/);
   await start(page);
   for (let i = 0; i < first.bodies.length; i++) {
     await expect(progress(page)).toHaveText(
