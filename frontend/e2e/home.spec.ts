@@ -400,7 +400,7 @@ for (const scheme of ["light", "dark"] as const) {
       .click();
     await expect(page.locator("html")).toHaveAttribute("data-theme", scheme);
     await expect(
-      page.getByRole("button", { name: "시스템 설정 따르기" }),
+      page.getByRole("button", { name: "기기 설정대로" }),
     ).toHaveCount(0);
   });
 }

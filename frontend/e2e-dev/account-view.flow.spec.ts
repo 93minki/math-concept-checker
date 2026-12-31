@@ -6,10 +6,15 @@ test("시험 계정의 내 정보 조회와 탈퇴 취소", async ({ page }) => 
   await login(page, email, requiredEnv("E2E_USER_A_PASSWORD"));
   await page.goto("/account");
   await expect(page.getByText(email, { exact: true })).toBeVisible();
-  await expect(
-    page.getByRole("heading", { name: "비밀번호 변경" }),
-  ).toBeVisible();
-  await page.getByRole("button", { name: "회원 탈퇴" }).click();
+  await expect(page).toHaveTitle("내 정보 · 수학 개념 체커");
+  // Opening the form only; no password is changed (plan #62).
+  const toggle = page.getByRole("button", { name: "비밀번호 바꾸기" });
+  await toggle.click();
+  await expect(toggle).toHaveAttribute("aria-expanded", "true");
+  await expect(page.getByLabel("현재 비밀번호", { exact: true })).toBeVisible();
+  await page.getByRole("button", { name: "취소" }).click();
+  await expect(toggle).toHaveAttribute("aria-expanded", "false");
+  await page.getByRole("button", { name: "탈퇴하기" }).click();
   const dialog = page.getByRole("dialog", { name: "정말 탈퇴하시겠어요?" });
   await expect(dialog).toBeVisible();
   await noHorizontalOverflow(page);

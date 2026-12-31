@@ -39,9 +39,7 @@ test.each([
     );
     expect(document.documentElement.dataset.theme).toBe(back);
     expect(document.cookie).toContain(`theme=${back}`);
-    expect(
-      screen.queryByRole("button", { name: "시스템 설정 따르기" }),
-    ).toBeNull();
+    expect(screen.queryByRole("button", { name: "기기 설정대로" })).toBeNull();
     vi.unstubAllGlobals();
   },
 );
@@ -54,7 +52,7 @@ test("저장값이 기기 테마보다 우선한다", () => {
   ).toBeTruthy();
   vi.unstubAllGlobals();
 });
-test("내 정보의 화면 테마에서 시스템 설정 따르기를 고르면 저장값을 지운다", () => {
+test("내 정보의 화면 테마에서 ‘기기 설정대로’를 고르면 저장값을 지운다", () => {
   deviceDark(false);
   render(
     <>
@@ -63,7 +61,7 @@ test("내 정보의 화면 테마에서 시스템 설정 따르기를 고르면 
     </>,
   );
   const group = screen.getByRole("group", { name: "화면 테마" });
-  const system = screen.getByRole("button", { name: "시스템 설정 따르기" });
+  const system = screen.getByRole("button", { name: "기기 설정대로" });
   expect(group.contains(system)).toBe(true);
   expect(system.getAttribute("aria-pressed")).toBe("true");
   fireEvent.click(screen.getByRole("button", { name: "다크" }));

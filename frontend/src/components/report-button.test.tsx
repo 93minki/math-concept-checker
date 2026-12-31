@@ -230,7 +230,9 @@ test("이미 신고한 문제는 열자마자 안내만 보인다", () => {
   fireEvent.click(entry);
   expect(screen.getByText("이미 신고한 문제예요")).toBeTruthy();
   expect(screen.getByText("처리 중")).toBeTruthy();
-  expect(screen.getByText(/12월 31일 오후 4:40 신고/)).toBeTruthy();
+  // The fixed 2026-12-31 date shows its time only while it is this year,
+  // so match the day either way (failed on 2027-01-01).
+  expect(screen.getByText(/12월 31일( 오후 4:40)? 신고/)).toBeTruthy();
   expect(screen.queryByRole("radio")).toBeNull();
   expect(screen.queryByRole("button", { name: "보내기" })).toBeNull();
   expect(screen.getByRole("button", { name: "닫기" })).toBeTruthy();

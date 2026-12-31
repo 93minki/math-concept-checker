@@ -1,5 +1,6 @@
 "use client";
 import { useSyncExternalStore } from "react";
+import { useRovingToggles } from "@/lib/roving-toggles";
 import { IconButton } from "@astryxdesign/core/IconButton";
 import {
   ToggleButton,
@@ -148,34 +149,55 @@ export default function ThemeButton() {
 }
 
 const settings = [
-  { value: "system", label: "시스템 설정 따르기" },
+  { value: "system", label: "기기 설정대로" },
   { value: "light", label: "라이트" },
   { value: "dark", label: "다크" },
 ] as const;
+const settingValues = settings.map((item) => item.value);
 /**
  * /account "화면 테마": the stored choice, including following the device
- * (the header button only switches light ↔ dark, F11).
+ * (the header button only switches light ↔ dark, F11). `describedBy` points
+ * at the sentence that explains it (plan #62 F9). One Tab stop, arrows move
+ * (account re-critique F17).
  */
-export function ThemeSettingControl() {
+export function ThemeSettingControl({
+  className,
+  describedBy,
+}: {
+  className?: string;
+  describedBy?: string;
+} = {}) {
   const setting = useSyncExternalStore(
     subscribeTheme,
     themeSetting,
     () => null,
   );
+  const roving = useRovingToggles(settingValues, setting);
   return (
     <ToggleButtonGroup
       label="화면 테마"
+      className={className}
+      aria-describedby={describedBy}
       type="single"
       value={setting}
       isDisabled={setting === null}
       onChange={(value) => {
         const next = settings.find((item) => item.value === value)?.value;
-        if (next) setThemeSetting(next);
+        if (!next) return;
+        roving.choose(next);
+        setThemeSetting(next);
       }}
+      onKeyDown={roving.onKeyDown}
+      onBlur={roving.onBlur}
       size="lg"
     >
       {settings.map((item) => (
-        <ToggleButton key={item.value} value={item.value} label={item.label} />
+        <ToggleButton
+          key={item.value}
+          value={item.value}
+          label={item.label}
+          tabIndex={roving.tabIndexOf(item.value)}
+        />
       ))}
     </ToggleButtonGroup>
   );

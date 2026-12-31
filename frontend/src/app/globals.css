@@ -65,6 +65,15 @@ h4:not(.astryx-heading) {
   }
 }
 
+/* Danger red, one place for the app (plan #62): the theme's error tokens
+   are a muted brown (#603c37 / #f7dbd7) that does not read as red, so
+   withdrawal and error text use the data red the stage points already use
+   (history.css --stage-not-yet). Text on it takes the accent's pair. */
+:root {
+  --app-danger: light-dark(var(--color-data-red-4), var(--color-data-red-3));
+  --app-on-danger: var(--color-on-accent);
+}
+
 .study-page {
   width: min(100%, 700px);
   display: grid;
@@ -289,6 +298,11 @@ h4:not(.astryx-heading) {
   max-height: 220px;
   overflow: auto;
   overflow-wrap: anywhere;
+}
+/* In the /account dialog the dialog body scrolls instead (plan #62 F5). */
+.privacy-consent-full {
+  max-height: none;
+  overflow: visible;
 }
 .privacy-consent-content p + p {
   margin-top: 10px;
@@ -607,6 +621,27 @@ h4:not(.astryx-heading) {
   width: 100%;
   min-width: 0;
 }
+/* "본문으로 건너뛰기" (account re-critique F13): the first Tab stop on every
+   protected page, out of sight until focused, then above the header and
+   tab bar. Out of the layout grid (absolute). */
+.skip-link {
+  position: absolute;
+  z-index: 30;
+  top: var(--spacing-2);
+  left: var(--spacing-2);
+  display: inline-flex;
+  align-items: center;
+  min-height: var(--size-element-lg);
+  padding: 0 var(--spacing-4);
+  border-radius: var(--radius-element);
+  background: var(--color-accent);
+  color: var(--color-on-accent);
+  font-weight: 700;
+  transform: translateY(calc(-100% - var(--spacing-4)));
+}
+.skip-link:focus {
+  transform: none;
+}
 /* Re-critique F7: "내 신고" has a new result (the words are for screen
    readers, the dot for eyes; it is a hint, not the only way to know). */
 .sidebar-icon {
@@ -646,6 +681,15 @@ h4:not(.astryx-heading) {
   display: none;
 }
 @media (min-width: 900px) {
+  /* The full-height sidebar plus the body's 24px bottom padding made every
+     short page scroll 24px (account re-critique F12); beside the sidebar
+     that space belongs to the content column. */
+  body:has(.protected-layout) {
+    padding-bottom: 0;
+  }
+  .protected-content {
+    padding-bottom: 24px;
+  }
   .protected-layout {
     display: grid;
     grid-template-columns: 12rem minmax(0, 1fr);
@@ -696,24 +740,6 @@ h4:not(.astryx-heading) {
     align-items: center;
     gap: var(--spacing-2);
   }
-}
-
-.account-page {
-  padding-block: var(--spacing-6);
-}
-.account-page > section {
-  margin-top: var(--spacing-3);
-}
-.account-details {
-  display: grid;
-  grid-template-columns: auto minmax(0, 1fr);
-  gap: var(--spacing-2) var(--spacing-5);
-}
-.account-details dt {
-  color: var(--color-text-secondary);
-}
-.account-details dd {
-  overflow-wrap: anywhere;
 }
 
 /* Grade tabs on / (user 2026-11-14: "너무 빈약해보여"): a card-like bar,

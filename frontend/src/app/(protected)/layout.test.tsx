@@ -125,6 +125,22 @@ test.each(["지난 기록 화면", "진단 화면"])(
   },
 );
 
+test("보호 화면의 첫 링크는 본문으로 건너뛰기이고 본문 틀을 가리킨다", async () => {
+  mockPath.value = "/account";
+  const { container } = render(
+    await ProtectedLayout({ children: <main>내 정보</main> }),
+  );
+  await screen.findByRole("main");
+  const first = container.querySelector("a")!;
+  expect(first.textContent).toBe("본문으로 건너뛰기");
+  expect(first.classList.contains("skip-link")).toBe(true);
+  const target = document.getElementById(first.getAttribute("href")!.slice(1))!;
+  expect(target.classList.contains("protected-content")).toBe(true);
+  expect(within(target).getByRole("main").textContent).toBe("내 정보");
+  // Not a focus stop of its own (no big box gets focus at the end).
+  expect(target.hasAttribute("tabindex")).toBe(false);
+});
+
 test("관리자는 신고 관리와 내 정보만 보고 학생 화면에서 이동한다", async () => {
   getMyRole.mockResolvedValue({ admin: true });
   mockPath.value = "/";

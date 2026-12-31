@@ -47,13 +47,29 @@ export default function PrivacyConsent({
   );
 }
 
-export function PrivacyConsentContent() {
+/**
+ * The consent text. On its own it is a 220px box that scrolls (signup);
+ * `inDialog` drops the box so the dialog body is the one thing that scrolls
+ * (/account "개인정보 처리 안내", plan #62 F5).
+ */
+export function PrivacyConsentContent({
+  inDialog = false,
+}: { inDialog?: boolean } = {}) {
+  const box = inDialog
+    ? {}
+    : {
+        tabIndex: 0,
+        role: "region",
+        "aria-label": "개인정보 수집·이용 동의 내용",
+      };
   return (
     <div
-      className="privacy-consent-content"
-      tabIndex={0}
-      role="region"
-      aria-label="개인정보 수집·이용 동의 내용"
+      className={
+        inDialog
+          ? "privacy-consent-content privacy-consent-full"
+          : "privacy-consent-content"
+      }
+      {...box}
     >
       <p>
         <strong>받는 정보</strong> — 이메일로 가입하면 이메일 주소. 카카오로
@@ -64,9 +80,9 @@ export function PrivacyConsentContent() {
         <strong>쓰는 목적</strong> — 로그인, 진단 기록 저장과 다시 보기.
       </p>
       <p>
-        <strong>맡기는 곳</strong> — 회원 정보와 진단 기록은
-        Supabase(데이터베이스)에 저장해요. 서술형 답안 채점과 리포트 작성을 위해
-        답안과 진단 결과를 OpenAI로 보내요.
+        <strong>맡기는 곳</strong> — 회원 정보와 진단 기록은 데이터를 보관하는
+        서비스 Supabase(데이터베이스)에 저장해요. 서술형 답안 채점과 리포트
+        작성을 위해 답안과 진단 결과를 AI 서비스 OpenAI로 보내요.
       </p>
       <p>
         <strong>보관과 삭제</strong> — 탈퇴할 때까지 보관하고, 탈퇴하면
