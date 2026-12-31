@@ -24,7 +24,9 @@
   --halo: transparent;
   /* F10: one readable column. It starts on the page's left line like every
      other page (F19, e2e-dev/layout-shift keeps the title in place). */
-  width: min(100%, 45rem);
+  /* The page column like every other page (user 2026-12-31: a 45rem list
+     floated in the middle of the desktop with empty space both sides). */
+  width: 100%;
   display: grid;
   gap: var(--spacing-4);
   min-width: 0;
@@ -249,10 +251,14 @@ a.hv-row:hover {
   white-space: nowrap;
   vertical-align: middle;
 }
-.hv-step > .path-dot {
+/* Scoped under .hv-change so the learning map's .search-node rules (16px
+   icon, 3px border, loaded later) cannot push the icon out of the point. */
+.hv-change .hv-step > .path-dot {
   box-shadow: none;
+  outline: none;
+  border-width: 2px;
 }
-.hv-step > .path-dot svg {
+.hv-change .hv-step > .path-dot svg {
   width: 12px;
   height: 12px;
 }

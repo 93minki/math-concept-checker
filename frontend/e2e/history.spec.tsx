@@ -347,9 +347,28 @@ for (const theme of ["light", "dark"] as const) {
           nodes.map((node) => Math.round(node.getBoundingClientRect().left)),
         );
       expect(new Set(starts).size).toBe(1);
-      // F10: the list is at most 45rem wide.
+      // The list fills the page column like other pages (user 2026-12-31:
+      // a 45rem list floated in the middle of the desktop).
       const list = await page.locator(".hv-cards").boundingBox();
-      expect(list!.width).toBeLessThanOrEqual(720.5);
+      const column = await page.locator(".history-view").boundingBox();
+      expect(Math.abs(list!.width - column!.width)).toBeLessThanOrEqual(1);
+      // Every row link shows the same arrow (in progress too).
+      const rows = page.locator("a.hv-row:visible");
+      for (let index = 0; index < (await rows.count()); index++)
+        await expect(rows.nth(index).locator("svg").last()).toBeVisible();
+      // The stage-change point keeps its icon inside the circle.
+      for (const dot of await page
+        .locator(".hv-change .path-dot:visible:has(svg)")
+        .all()) {
+        const outer = (await dot.boundingBox())!;
+        const icon = (await dot.locator("svg").boundingBox())!;
+        expect(icon.x).toBeGreaterThanOrEqual(outer.x);
+        expect(icon.y).toBeGreaterThanOrEqual(outer.y);
+        expect(icon.x + icon.width).toBeLessThanOrEqual(outer.x + outer.width);
+        expect(icon.y + icon.height).toBeLessThanOrEqual(
+          outer.y + outer.height,
+        );
+      }
     }
   });
 

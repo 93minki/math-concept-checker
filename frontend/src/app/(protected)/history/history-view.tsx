@@ -137,7 +137,9 @@ export function HistoryRow({
         </span>
         {note && <span className="hv-note">{note}</span>}
       </span>
-      {!isInProgress(item) && <Chevron />}
+      {/* Every row that opens something shows the same arrow (user
+          2026-12-31: a missing arrow read as "can't press"). */}
+      <Chevron />
     </Link>
   );
 }
@@ -169,9 +171,30 @@ function NoResultLine({ card }: { card: HistoryUnitSummary }) {
  * own result; the points are the learning map's, decoration only.
  */
 export function StageChange({ card }: { card: HistoryUnitSummary }) {
-  const stages = card.stage_trail;
-  if (stages.length < 2) return null;
+  // Only real stages tell a change ("완료" without a report is not one), and
+  // a run of the same stage is one step (user 2026-12-31: "아직 이해 못 함 →
+  // 아직 이해 못 함 → 아직 이해 못 함" said nothing).
+  const known = card.stage_trail.filter(
+    (stage): stage is string => stageState(stage) !== "done_unknown",
+  );
+  if (known.length < 2) return null;
   const withHead = isFinished(card.latest);
+  const stages = known.filter((stage, index) => stage !== known[index - 1]);
+  if (stages.length === 1)
+    return (
+      <span className="hv-change">
+        <span className="hv-change-key">최근 {known.length}번 모두</span>{" "}
+        <span
+          className="hv-step search-node"
+          data-state={stageState(stages[0])}
+        >
+          <span className="path-dot" aria-hidden="true">
+            <DotMark state={stageState(stages[0])} />
+          </span>
+          {stageWord(stages[0])}
+        </span>
+      </span>
+    );
   return (
     <span className="hv-change">
       <span className="hv-change-key">단계 변화</span>{" "}

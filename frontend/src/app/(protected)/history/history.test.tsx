@@ -229,8 +229,9 @@ test("상태를 링크 이름 안에 글자로 보인다", async () => {
   expect(link("run").textContent).toContain(
     "진행 중 · 12월 31일 오전 11:29 시작",
   );
-  // The band above asks to go on; the row has no arrow (re-critique F7).
-  expect(link("run").querySelector(".hv-chev")).toBeNull();
+  // Every row that opens something shows the same arrow, in progress too
+  // (user 2026-12-31: a missing arrow read as "can't press").
+  expect(link("run").querySelector(".hv-chev")).toBeTruthy();
   expect(link("deep").querySelector(".hv-chev")).toBeTruthy();
   // "·" is bound to the date, so no line ends on it (re-critique F10).
   expect(link("deep").querySelector(".nw > .sep")).toBeTruthy();
@@ -723,4 +724,36 @@ test("진행 중 진단은 학습하기가 현재 구역이고 탭 제목에 단
   cleanup();
   expect(document.title).not.toBe("문자의 사용과 식 · 수학 개념 체커");
   scrollTo.mockRestore();
+});
+
+test("단계 변화는 같은 단계를 한 번으로 줄이고, 모두 같으면 한 줄로 말한다", async () => {
+  const { StageChange } = await import("./history-view");
+  const same = render(
+    <StageChange
+      card={summary(item({ id: "s1", unit_stage: "아직 이해 못 함" }), {
+        stage_trail: ["아직 이해 못 함", "아직 이해 못 함", "아직 이해 못 함"],
+      })}
+    />,
+  );
+  // user 2026-12-31: "아직 이해 못 함 → 아직 이해 못 함 → …" said nothing.
+  expect(same.container.textContent).toBe("최근 3번 모두 아직 이해 못 함");
+  same.unmount();
+  const mixed = render(
+    <StageChange
+      card={summary(item({ id: "s2", unit_stage: "기본 이해" }), {
+        stage_trail: [null, "아직 이해 못 함", "아직 이해 못 함", "기본 이해"],
+      })}
+    />,
+  );
+  // A result without a stage ("완료") is not a step.
+  expect(mixed.container.textContent).toBe(
+    "단계 변화 아직 이해 못 함 → 기본 이해(지금)",
+  );
+  mixed.unmount();
+  const one = render(
+    <StageChange
+      card={summary(item({ id: "s3" }), { stage_trail: [null, "기본 이해"] })}
+    />,
+  );
+  expect(one.container.textContent).toBe("");
 });
