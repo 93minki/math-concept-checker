@@ -350,25 +350,73 @@ a.rv-link::after {
   font-size: 0.875rem;
   line-height: 1.5;
 }
+/* "내가 쓴 신고 내역" on the left, the time on the right (user
+   2026-12-31: the time at the bottom looked like an afterthought). */
+.rv-foot-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 2px var(--spacing-3);
+  min-width: 0;
+}
 .rv .rv-foot p.rv-foot-title {
+  color: var(--color-text-secondary);
+  font-size: 0.8125rem;
+  font-weight: 600;
+}
+.rv-foot-head .rv-dates {
+  margin-inline-start: auto;
+  text-align: end;
+}
+/* Reported and handled times stack, each on its own right-aligned line, so
+   neither wraps under the title nor starts a line with "·". */
+.rv-foot-head .rv-dates-line {
+  flex-direction: column;
+  align-items: flex-end;
+  flex-wrap: nowrap;
+  margin-inline-start: 0;
+}
+.rv-foot-head .rv-dates .first {
+  padding-inline-start: 0;
+}
+.rv-foot-head .rv-dates .sep {
   display: none;
 }
-.rv-kind {
+.rv-foot-head {
+  flex-wrap: nowrap;
+}
+/* The kind is a tag, not a run-in word (user 2026-12-31). Neutral, so it
+   never reads as a status. */
+.rv-kind-tag {
+  display: inline-flex;
+  align-items: center;
+  min-height: 26px;
+  padding: 0 var(--spacing-2);
+  border: 1px solid var(--color-border-emphasized);
+  border-radius: 999px;
+  background: var(--color-background-muted);
   color: var(--color-text-primary);
+  font-size: 0.8125rem;
   font-weight: 600;
+  line-height: 1;
+  white-space: nowrap;
 }
 .rv-desc {
   display: grid;
   justify-items: start;
+}
+/* My words on their own, at body size (user 2026-12-31: run in beside the
+   kind they did not look important). */
+.rv .rv-desc p {
+  font-size: 0.9375rem;
+  line-height: 1.55;
 }
 .rv-desc p {
   color: var(--color-text-primary);
   white-space: pre-wrap;
   word-break: keep-all;
   overflow-wrap: anywhere;
-}
-.rv-desc .sep {
-  color: var(--color-text-secondary);
 }
 .rv-desc p[data-clamped="true"] {
   display: -webkit-box;
@@ -422,7 +470,7 @@ a.rv-link::after {
   text-align: center;
 }
 
-/* Wide lists (≥ 760px): the question on the left, "내가 쓴 신고" on the
+/* Wide lists (≥ 760px): the question on the left, "내가 쓴 신고 내역" on the
    right, the arrow at the card's right edge (user 2026-12-31). */
 @container (min-width: 760px) {
   /* F15: the arrow's column keeps its width on every card, so the right
@@ -460,12 +508,6 @@ a.rv-link::after {
   }
   .rv-text {
     max-width: none;
-  }
-  .rv .rv-foot p.rv-foot-title {
-    display: block;
-    color: var(--color-text-secondary);
-    font-size: 0.8125rem;
-    font-weight: 600;
   }
 }
 

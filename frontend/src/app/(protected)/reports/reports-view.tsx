@@ -245,52 +245,59 @@ export function ReportCard({
       )}
       {href && <Chevron />}
       <div className="rv-foot">
-        <p className="rv-foot-title">내가 쓴 신고</p>
-        <div className="rv-desc">
-          <p id={descId} data-clamped={long && !expanded ? "true" : undefined}>
-            <span className="rv-kind">{reportKinds[report.kind]}</span>
-            {report.description && (
-              <>
-                <span className="sep"> · </span>
-                <span className="visually-hidden">내 설명: </span>
-                {report.description}
-              </>
-            )}
-          </p>
-          {long && (
-            <button
-              type="button"
-              className="rv-more"
-              aria-expanded={expanded}
-              aria-controls={descId}
-              onClick={onToggle}
-            >
-              {expanded ? "접기" : "더 보기"}
-              <Icon size={16}>
-                <path d="m6 9 6 6 6-6" />
-              </Icon>
-            </button>
-          )}
-        </div>
-        <p className="rv-dates">
-          <span className="rv-dates-line">
-            <span className="nw first">
-              <time dateTime={report.created_at}>
-                {formatWhen(report.created_at)}
-              </time>{" "}
-              신고
-            </span>
-            {report.resolved_at && !isPending(report) && (
-              <span className="nw">
-                <span className="sep">·</span>
-                <time dateTime={report.resolved_at}>
-                  {formatWhen(report.resolved_at)}
+        {/* User 2026-12-31: "내가 쓴 신고 내역", the time top right, the kind
+            as a tag and my words on their own below it. */}
+        <div className="rv-foot-head">
+          <p className="rv-foot-title">내가 쓴 신고 내역</p>
+          <p className="rv-dates">
+            <span className="rv-dates-line">
+              <span className="nw first">
+                <time dateTime={report.created_at}>
+                  {formatWhen(report.created_at)}
                 </time>{" "}
-                처리
+                신고
               </span>
-            )}
-          </span>
+              {report.resolved_at && !isPending(report) && (
+                <span className="nw">
+                  <span className="sep">·</span>
+                  <time dateTime={report.resolved_at}>
+                    {formatWhen(report.resolved_at)}
+                  </time>{" "}
+                  처리
+                </span>
+              )}
+            </span>
+          </p>
+        </div>
+        <p className="rv-kind-line">
+          <span className="visually-hidden">신고 유형: </span>
+          <span className="rv-kind-tag">{reportKinds[report.kind]}</span>
         </p>
+        {report.description && (
+          <div className="rv-desc">
+            <p
+              id={descId}
+              data-clamped={long && !expanded ? "true" : undefined}
+            >
+              <span className="visually-hidden">내 설명: </span>
+              {report.description}
+            </p>
+            {long && (
+              <button
+                type="button"
+                className="rv-more"
+                aria-expanded={expanded}
+                aria-controls={descId}
+                onClick={onToggle}
+              >
+                {expanded ? "접기" : "더 보기"}
+                <Icon size={16}>
+                  <path d="m6 9 6 6 6-6" />
+                </Icon>
+              </button>
+            )}
+          </div>
+        )}
       </div>
     </li>
   );

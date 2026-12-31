@@ -331,3 +331,29 @@ test("긴 설명은 링크 밖의 더 보기로 펼친다", async () => {
   expect(more.textContent).toContain("접기");
   expect(text.dataset.clamped).toBeUndefined();
 });
+
+test("내가 쓴 신고 내역은 제목·시각이 한 줄, 유형 태그, 설명이 따로다", async () => {
+  // User 2026-12-31: "내가 쓴 신고 내역", the time top right, the kind as a
+  // tag and my words on their own.
+  mock.get.mockResolvedValue([
+    row({ id: "a", kind: "other", description: "내가 틀렸을리가 없음" }),
+    row({ id: "b", kind: "out_of_curriculum", description: "" }),
+  ]);
+  const { container } = render(<Reports />);
+  await screen.findAllByText("내가 쓴 신고 내역");
+  const [first, second] = container.querySelectorAll(".rv-foot");
+  const head = first.querySelector(".rv-foot-head")!;
+  expect(head.querySelector(".rv-foot-title")?.textContent).toBe(
+    "내가 쓴 신고 내역",
+  );
+  expect(head.querySelector(".rv-dates")?.textContent).toContain("신고");
+  expect(first.querySelector(".rv-kind-tag")?.textContent).toBe("기타");
+  const words = first.querySelector(".rv-desc p")!;
+  expect(words.textContent).toContain("내가 틀렸을리가 없음");
+  expect(words.querySelector(".rv-kind-tag")).toBeNull();
+  // No words, no empty line.
+  expect(second.querySelector(".rv-kind-tag")?.textContent).toBe(
+    "배우지 않은 내용",
+  );
+  expect(second.querySelector(".rv-desc")).toBeNull();
+});

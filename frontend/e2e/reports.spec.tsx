@@ -365,25 +365,36 @@ for (const theme of ["light", "dark"] as const) {
           expect(card.bodyFull).toBe(true);
         }
 
-      // The date line never ends on "·" (F13).
-      for (const line of await page.locator(".rv-dates").evaluateAll((nodes) =>
+      // "내가 쓴 신고 내역" with its times top right, one time per line, both
+      // right-aligned, no "·" left over (user 2026-12-31).
+      for (const foot of await page.locator(".rv-foot").evaluateAll((nodes) =>
         nodes.map((node) => {
-          const sep = node.querySelector(".sep");
-          if (!sep) return true;
-          const times = node.querySelectorAll("time");
-          const middle = (box: DOMRect) => box.top + box.height / 2;
-          const box = node.getBoundingClientRect();
-          const sepBox = sep.getBoundingClientRect();
-          // With the second date (same line), or clipped left of the box.
-          return (
-            Math.abs(
-              middle(sepBox) - middle(times[1].getBoundingClientRect()),
-            ) < 4 &&
-            (sepBox.left >= box.left - 0.5 || sepBox.right <= box.left + 0.5)
+          const title = node.querySelector(".rv-foot-title")!;
+          // Each "time + 신고/처리" piece.
+          const times = [...node.querySelectorAll(".rv-dates .nw")].map(
+            (piece) => piece.getBoundingClientRect(),
           );
+          const titleBox = title.getBoundingClientRect();
+          const footBox = node.getBoundingClientRect();
+          const sep = node.querySelector<HTMLElement>(".rv-dates .sep");
+          return {
+            title: title.textContent,
+            firstOnTitleLine: Math.abs(times[0].top - titleBox.top) < 6,
+            stacked: times.length < 2 || times[1].top >= times[0].bottom - 1,
+            rightAligned:
+              times.length < 2 || Math.abs(times[0].right - times[1].right) < 1,
+            sepHidden: !sep || sep.getBoundingClientRect().width === 0,
+            inside: times.every((box) => box.right <= footBox.right + 0.5),
+          };
         }),
-      ))
-        expect(line).toBe(true);
+      )) {
+        expect(foot.title).toBe("내가 쓴 신고 내역");
+        expect(foot.firstOnTitleLine).toBe(true);
+        expect(foot.stacked).toBe(true);
+        expect(foot.rightAligned).toBe(true);
+        expect(foot.sepHidden).toBe(true);
+        expect(foot.inside).toBe(true);
+      }
     }
   });
 
