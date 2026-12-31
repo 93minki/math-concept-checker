@@ -96,7 +96,9 @@ class HistoryCursor(BaseModel):
 
 
 class HistoryUnit(BaseModel):
+    id: int
     grade: str
+    number: int
     name: str
     publisher: str
 
@@ -106,10 +108,47 @@ class HistoryItem(BaseModel):
     status: Literal["stage1", "stage2", "completed", "aborted"]
     abort_reason: Literal["expired", "restarted", "stopped"] | None
     started_at: AwareDatetime
-    stage1_submitted_at: datetime | None
-    completed_at: datetime | None
-    aborted_at: datetime | None
+    stage1_submitted_at: AwareDatetime | None
+    completed_at: AwareDatetime | None
+    aborted_at: AwareDatetime | None
+    # The stored report's stage word; None without a report (AI failure,
+    # still in progress, stopped before stage 1).
+    unit_stage: str | None = None
     unit: HistoryUnit
+
+
+class HistoryRecord(HistoryItem):
+    """One `diagnoses` row with its embedded report, as PostgREST returns it."""
+
+    reports: list[CompletedReport] | CompletedReport | None = None
+
+    def item(self) -> HistoryItem:
+        reports = self.reports
+        report = (
+            (reports[0] if reports else None) if isinstance(reports, list) else reports
+        )
+        return HistoryItem.model_validate(
+            {
+                **self.model_dump(exclude={"reports", "unit_stage"}),
+                "unit_stage": report.unit_stage if report else None,
+            }
+        )
+
+
+class HistoryUnitSummary(BaseModel):
+    """One unit on the history page (plan #58 A): the unit's latest try and
+    counts. No scores, understanding numbers or concept IDs."""
+
+    unit: HistoryUnit
+    latest: HistoryItem
+    attempt_count: int
+    no_result_count: int
+    no_result_first_at: AwareDatetime | None
+    no_result_last_at: AwareDatetime | None
+    stage_trail: list[str | None]
+    # The head row's shown time (when it ended, else when it started); the
+    # cards are ordered by it (re-critique F3).
+    latest_at: AwareDatetime
 
 
 class Item(BaseModel):

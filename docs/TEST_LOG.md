@@ -745,3 +745,59 @@
 - 원인 분류: 기타 (원격 개발 Supabase를 쓰는 E2E의 일시 실패로 추정)
 - 원인: 코드 변경 없이 그 테스트만 다시 돌리니 통과했고, 전체를 다시 돌려도 11개 모두 통과했다. 실패한 줄과 응답을 남기지 않아 정확한 원인은 확인하지 못했다(추정). 2026-12-30 기록 두 건(리포트 제목 대기, 남은 횟수 조회)에 이어 원격 의존 E2E의 첫 실행 일시 실패가 세 번째다.
 - 해결: 코드 수정 없음. 세 번째라서 다음 계획에서 `e2e-dev`가 실패할 때 실패 줄·응답 코드를 남기도록 보강하는 일을 `PROGRESS.md` 다음 할 일 후보로 올린다.
+
+### 2026-12-31 — backend/tests/test_history.py:test_history_record_reads_embedded_report
+- 작업: 지난 기록 크리틱 반영(#58), F-10
+- 증상: `IndexError: list index out of range` (`HistoryRecord.item`)
+- 원인 분류: 타입·데이터 형식
+- 원인: 리포트가 없는 진단은 PostgREST 포함 조회가 빈 목록 `reports: []`을 주는데, 목록이면 바로 `[0]`을 읽어 빈 목록을 처리하지 않았다.
+- 해결: 목록이 비면 `None`으로 보고 `unit_stage`를 null로 둔다.
+
+### 2026-12-31 — frontend/src/app/(protected)/diagnosis-flow.test.tsx:2단계 중단 리포트 생성 뒤 갱신된 문제 결과를 보여 준다 외 1개
+- 작업: 지난 기록 크리틱 반영(#58), F-10, F-06
+- 증상: `RangeError: Invalid time value` (`formatWhen` ← `reportHeadLine` ← `DiagnosisView`)
+- 원인 분류: 타입·데이터 형식
+- 원인: 새 리포트 머리 줄이 `started_at`을 `Intl.DateTimeFormat`으로 바로 바꿨는데, 시각을 읽을 수 없는 값(테스트 자료의 빈 문자열)이면 `format`이 예외를 던져 화면 전체가 깨졌다.
+- 해결: 날짜를 읽을 수 없으면 빈 글자로 두고 머리 줄에서 시각 부분을 뺀다.
+
+### 2026-12-31 — frontend/src/app/(protected)/history/history.test.tsx:불러오기 실패는 생각하는 개념이와 할 일을 알리고 다시 시도한다
+- 작업: 지난 기록 크리틱 반영(#58), F-10
+- 증상: `findByRole("alert")`가 오류 화면이 아닌 요소를 돌려줌, `getAllByRole("alert")` 길이 2
+- 원인 분류: 테스트 오류
+- 원인: Astryx `ToggleButtonGroup` 등이 화면에 늘 두는 알림 영역(`data-astryx-live-region="assertive"`, `role="alert"`)도 같이 잡혔다. 테스트가 화면의 alert가 하나뿐이라고 가정했다.
+- 해결: 오류 화면(`.hv-error`)이 `role="alert"`인지로 확인한다.
+
+### 2026-12-31 — frontend/e2e/history.spec.tsx:폰에서 Tab 포커스가 아래 탭 바에 가리지 않는다
+- 작업: 지난 기록 크리틱 반영(#58), F-10
+- 증상: `expect(box.bottom).toBeLessThanOrEqual(box.top)` — 735 이하여야 하는데 933.95
+- 원인 분류: 테스트 오류
+- 원인: 탭 바가 본문보다 앞에 있어서, 마지막 카드 다음 Tab은 탭 바가 아니라 페이지 밖으로 나가 `document.activeElement`가 `body`가 됐다. 테스트는 "탭 바 안에 들어가면 멈춘다"만 보고 `body`의 높이(문서 전체)를 포커스 위치로 쟀다.
+- 해결: 포커스가 `main` 밖으로 나가면 멈춘다.
+
+### 2026-12-31 — frontend/src/app/(protected)/history/history.test.tsx:학년 칩은 Tab 하나로 들어가 화살표·Home·End로 옮겨 다닌다
+- 작업: 지난 기록 재크리틱 반영(#58), F-10
+- 증상: `expected [ '전체전체' ] to deeply equal [ '전체' ]`
+- 원인 분류: 테스트 오류
+- 원인: Astryx `ToggleButton`은 눌렀을 때 굵기가 바뀌어도 폭이 흔들리지 않게 같은 글자를 한 번 더(폭 자리용) 그린다. 테스트가 버튼의 `textContent`로 칩 이름을 비교해 글자가 두 번 잡혔다.
+- 해결: 이름 대신 `getByRole("button", { name })`로 찾은 버튼 요소끼리 비교한다.
+
+### 2026-12-31 — frontend/e2e/history.spec.tsx:light/dark 지난 기록 카드는 넘치거나 잘리지 않고 44px·대비 4.5:1을 지킨다 (mobile)
+- 작업: 지난 기록 재크리틱 반영(#58), F-10
+- 증상: `overflowX` 0 이하여야 하는데 9 (320px)
+- 원인 분류: 설계 불일치
+- 원인: 재크리틱 F3로 날짜에 "끝냄"/"시작"을 붙이고 F10으로 "·"를 날짜와 한 덩어리(`nowrap`)로 묶자, 펼친 지난 시도 줄(카드 안에서 한 번 더 들여 씀)의 "· 12월 26일 오후 5:03 끝냄"이 320px에서 남은 폭(약 136px)보다 길어져 페이지 밖으로 나갔다.
+- 해결: 펼친 목록은 날짜 소제목(F8) 아래에 있으므로 줄에는 시각만 "오후 5:03 끝냄"을 쓴다. 머리 줄은 날짜 전체를 유지한다.
+
+### 2026-12-31 — frontend/src/app/(protected)/history/history.test.tsx:상태를 링크 이름 안에 글자로 보인다
+- 작업: 지난 기록 크리틱 반영 #58, PR #59 사용자 확인 뒤 수정
+- 증상: `expected <span class="hv-chev">…</span> to be null` — 진행 중 줄에 화살표가 없어야 한다는 기대.
+- 원인 분류: 테스트 오류 (의도한 사양 변경을 테스트가 아직 모름)
+- 원인: 재크리틱 F7에서 진행 중 줄의 화살표를 뺐는데, 사용자가 "어떤 건 화살표가 있고 어떤 건 없어, 쉽게 이해할 수 있을까?"라고 지적해 모든 줄에 화살표를 다시 붙였다. 테스트는 이전 사양을 검사했다.
+- 해결: 진행 중 줄에도 화살표가 있는지 검사하도록 고쳤다.
+
+### 2026-12-31 — frontend/e2e/history.spec.tsx:지난 기록 카드는 넘치거나 잘리지 않고 44px·대비 4.5:1을 지킨다
+- 작업: 지난 기록 크리틱 반영 #58, PR #59 사용자 확인 뒤 수정
+- 증상: [desktop]·[mobile] 라이트·다크 4건 `locator.boundingBox: Test timeout of 30000ms exceeded`.
+- 원인 분류: 테스트 오류
+- 원인: 새로 넣은 화살표·아이콘 검사가 접힌(hidden) 영역 안의 줄과 점까지 골라 크기를 재려다 기다리다 끝났다.
+- 해결: 보이는 요소(`:visible`)만 고르도록 고쳤다. 다시 돌려도 같은 시간 초과가 나서 줄을 확인하니, "기본 이해" 점은 반 채운 원이라 아이콘(svg)이 없었다. 아이콘이 있는 점(`:has(svg)`)만 재도록 고쳤다.

@@ -1,0 +1,391 @@
+/* History (plan #58, mockup A "단원별 묶음": experiments/history-mockups/
+   a-unit.html). Tokens only (theme "concept"); the stage points and their
+   colours are the learning map's (learning-map.css .path-dot / .path-mini). */
+.history-view {
+  --stage-deep: light-dark(
+    var(--color-data-categorical-green),
+    var(--color-data-shamrock-3)
+  );
+  --stage-basic: light-dark(
+    var(--color-data-orange-4),
+    var(--color-data-orange-3)
+  );
+  --stage-not-yet: light-dark(var(--color-data-red-4), var(--color-data-red-3));
+  --stage-done: var(--color-text-secondary);
+  --neutral-edge: light-dark(
+    var(--color-border-emphasized),
+    color-mix(
+      in srgb,
+      var(--color-text-secondary) 75%,
+      var(--color-background-card)
+    )
+  );
+  --ease-out: cubic-bezier(0.16, 1, 0.3, 1);
+  --halo: transparent;
+  /* F10: one readable column. It starts on the page's left line like every
+     other page (F19, e2e-dev/layout-shift keeps the title in place). */
+  /* The page column like every other page (user 2026-12-31: a 45rem list
+     floated in the middle of the desktop with empty space both sides). */
+  width: 100%;
+  display: grid;
+  gap: var(--spacing-4);
+  min-width: 0;
+}
+@media (min-width: 900px) {
+  .history-view {
+    margin-top: var(--spacing-4);
+  }
+}
+.history-view h1 {
+  font-size: var(--text-heading-2-size);
+  font-weight: var(--text-heading-2-weight);
+  line-height: var(--text-heading-2-leading);
+}
+.hv-head {
+  display: grid;
+  gap: 2px;
+}
+.hv-head p {
+  color: var(--color-text-secondary);
+  font-size: 0.9375rem;
+  word-break: keep-all;
+}
+/* The band is always shown here (not only for another grade). */
+.history-view .resume-band p strong {
+  word-break: keep-all;
+}
+
+/* Grade chips: Astryx ToggleButtonGroup, chosen chip like the learning
+   map's search chips. */
+.hv-filters {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--spacing-2) var(--spacing-3);
+}
+/* The chips sit in one bordered pill (mockup a-unit.html). */
+.hv-filters [role="group"] {
+  padding: 3px;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-full);
+  background: var(--color-background-card);
+}
+.study-page .hv-filters [role="group"] button[aria-pressed="true"] {
+  background: var(--color-accent-muted);
+  color: var(--color-text-accent);
+}
+.hv-live {
+  color: var(--color-text-secondary);
+  font-size: 0.9375rem;
+  word-break: keep-all;
+}
+
+/* One card per unit, most recent activity first. */
+.hv-cards {
+  display: grid;
+  gap: var(--spacing-3);
+  list-style: none;
+}
+.hv-card {
+  display: grid;
+  min-width: 0;
+  padding: var(--spacing-2);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-container);
+  background: var(--color-background-card);
+}
+
+/* A row: point + two lines (title / status · date) + a note. The whole row
+   is the link, so the status is part of its name (F12). */
+.hv-row {
+  --dot: 36px;
+  display: flex;
+  align-items: center;
+  gap: var(--spacing-3);
+  min-height: 64px;
+  padding: 8px var(--spacing-2);
+  border-radius: var(--radius-element);
+  color: var(--color-text-primary);
+  text-decoration: none;
+}
+a.hv-row:hover {
+  background: var(--color-background-muted);
+}
+/* One focus ring (F12): the global 3px accent outline only. */
+.study-page a.hv-row:focus-visible,
+.study-page button.hv-more:focus-visible {
+  outline: 3px solid var(--color-accent);
+  outline-offset: 0;
+}
+.hv-row > .path-dot {
+  box-shadow: none;
+  font-size: 0.8125rem;
+}
+.hv-row > .path-dot svg {
+  width: 16px;
+  height: 16px;
+}
+.hv-text {
+  display: grid;
+  gap: 1px;
+  flex: 1;
+  min-width: 0;
+}
+.hv-title {
+  font-size: 1.0625rem;
+  font-weight: 600;
+  line-height: 1.35;
+  word-break: keep-all;
+  overflow-wrap: anywhere;
+}
+.hv-meta {
+  --sep: 14px;
+  display: block;
+  /* Clips the gutter left of the line that a wrapped "·" falls into. */
+  overflow: hidden;
+  color: var(--color-text-secondary);
+  font-size: 0.875rem;
+  line-height: 1.4;
+  word-break: keep-all;
+}
+.hv-stage {
+  color: var(--color-text-primary);
+  font-weight: 600;
+}
+/* Re-critique F10: the "·" travels with the date (one nowrap group), so a
+   narrow line never ends on it. Every line starts one gutter (--sep) to the
+   left, outside the clipped box: the status pads itself back in, and a date
+   that wrapped puts only its "·" there, out of sight. */
+.hv-meta-line {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  margin-inline-start: calc(-1 * var(--sep));
+}
+.hv-meta-line > .hv-stage {
+  padding-inline-start: var(--sep);
+}
+.hv-meta .sep {
+  display: inline-block;
+  width: var(--sep);
+  color: var(--color-text-secondary);
+  text-align: center;
+}
+.hv-meta .nw {
+  white-space: nowrap;
+}
+.hv-note {
+  color: var(--color-text-secondary);
+  font-size: 0.8125rem;
+  line-height: 1.4;
+  word-break: keep-all;
+}
+.hv-chev {
+  display: inline-flex;
+  flex: none;
+  color: var(--color-text-secondary);
+}
+/* A try with no result: not a link, said in words (F4), not faded. */
+.hv-none-dot {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: var(--dot);
+  height: var(--dot);
+  border-radius: 50%;
+  border: 2px dashed var(--neutral-edge);
+  color: var(--color-text-secondary);
+}
+.hv-row-none .hv-title {
+  font-weight: 500;
+}
+
+/* "지난 시도 N개": a disclosure under the card's head. */
+.study-page .hv-card > button.hv-more {
+  display: flex;
+  align-items: center;
+  gap: var(--spacing-3);
+  width: 100%;
+  min-height: 44px;
+  margin-top: 2px;
+  padding: 6px var(--spacing-2) 6px
+    calc(36px + var(--spacing-3) + var(--spacing-2));
+  border: 0;
+  border-top: 1px solid var(--color-border);
+  border-radius: 0 0 var(--radius-element) var(--radius-element);
+  background: none;
+  color: var(--color-text-primary);
+  font: inherit;
+  font-size: 0.9375rem;
+  font-weight: 600;
+  text-align: start;
+}
+.study-page .hv-card > button.hv-more:hover {
+  background: var(--color-background-muted);
+}
+.hv-more-text {
+  display: grid;
+  gap: 2px;
+  flex: 1;
+  min-width: 0;
+}
+/* Re-critique F4: the stage change in words, oldest first, with the
+   learning map's points (decorative) beside each word. */
+.hv-change {
+  color: var(--color-text-secondary);
+  font-size: 0.875rem;
+  font-weight: 400;
+  line-height: 1.5;
+  word-break: keep-all;
+}
+.hv-change-key {
+  margin-inline-end: 2px;
+}
+.hv-step {
+  --dot: 20px;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  color: var(--color-text-primary);
+  font-weight: 600;
+  white-space: nowrap;
+  vertical-align: middle;
+}
+/* Scoped under .hv-change so the learning map's .search-node rules (16px
+   icon, 3px border, loaded later) cannot push the icon out of the point. */
+.hv-change .hv-step > .path-dot {
+  box-shadow: none;
+  outline: none;
+  border-width: 2px;
+}
+.hv-change .hv-step > .path-dot svg {
+  width: 12px;
+  height: 12px;
+}
+.hv-step[data-state="basic"] > .path-dot,
+.hv-step[data-state="not_yet"] > .path-dot {
+  border-width: 2px;
+}
+.hv-step-wrap {
+  white-space: nowrap;
+}
+.hv-arrow {
+  color: var(--color-text-secondary);
+}
+.hv-more > .hv-chev {
+  align-self: center;
+}
+.hv-more .hv-chev svg {
+  transition: transform 160ms var(--ease-out);
+}
+.hv-more[aria-expanded="true"] .hv-chev svg {
+  transform: rotate(180deg);
+}
+.hv-earlier {
+  display: grid;
+  gap: 2px;
+  padding: 2px 0 var(--spacing-1) calc(36px + var(--spacing-3));
+}
+.hv-earlier[hidden] {
+  display: none;
+}
+.hv-earlier ul {
+  display: grid;
+  gap: 2px;
+  list-style: none;
+}
+.hv-earlier .hv-row {
+  --dot: 28px;
+  min-height: 52px;
+}
+.hv-earlier .hv-row > .path-dot svg {
+  width: 14px;
+  height: 14px;
+}
+.hv-earlier .hv-row .hv-title {
+  font-size: 0.9375rem;
+}
+.hv-earlier .hv-meta {
+  font-size: 0.9375rem;
+}
+/* Re-critique F8: one small date heading per day. */
+.hv-days {
+  gap: var(--spacing-1);
+}
+.hv-day {
+  padding: 6px var(--spacing-2) 0;
+  color: var(--color-text-secondary);
+  font-size: 0.8125rem;
+  font-weight: 600;
+  line-height: 1.4;
+}
+.hv-earlier-status {
+  padding: 4px var(--spacing-2);
+  color: var(--color-text-secondary);
+  font-size: 0.875rem;
+}
+.hv-earlier-foot {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--spacing-2) var(--spacing-3);
+  padding: 4px var(--spacing-2);
+}
+.hv-earlier-error {
+  color: var(--color-text-primary);
+  font-size: 0.875rem;
+  word-break: keep-all;
+}
+
+/* Status screens: plain, no alert tint behind 개념이 (mockup error.html). */
+.study-page .history-view .hv-error[role="alert"] {
+  padding: 0;
+  border-radius: 0;
+  background: none;
+  color: inherit;
+}
+
+/* Re-critique F1: units with only no-result tries, folded at the end. Not
+   links: no point column to line up with. */
+.study-page .hv-stopped > button.hv-more {
+  margin-top: 0;
+  padding-inline-start: var(--spacing-2);
+  border-top: 0;
+  border-radius: var(--radius-element);
+}
+.hv-stopped > .hv-earlier {
+  padding-inline-start: 0;
+  list-style: none;
+}
+.hv-stopped .hv-row-none {
+  --dot: 28px;
+  min-height: 52px;
+}
+
+/* Re-critique F9: back from a report, the row it was opened from is
+   tinted for a moment (the focus ring alone shows only for the keyboard). */
+.hv-row[data-returned] {
+  background: var(--color-accent-muted);
+}
+.hv-row[data-returned="fade"] {
+  animation: hv-returned 2s var(--ease-out) forwards;
+}
+@keyframes hv-returned {
+  0%,
+  35% {
+    background: var(--color-accent-muted);
+  }
+  100% {
+    background: transparent;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .history-view * {
+    transition: none !important;
+  }
+  /* Still, then gone (history.tsx removes the mark after a few seconds). */
+  .hv-row[data-returned] {
+    animation: none;
+  }
+}

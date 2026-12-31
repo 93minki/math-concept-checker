@@ -302,6 +302,24 @@ h4:not(.astryx-heading) {
   min-width: 0;
   font-size: var(--text-heading-2-size);
 }
+/* Reopened report: unit title + "중1 · 12월 31일 오전 11:29에 시작 · 완료"
+   (plan #58 F7, experiments/history-mockups/report-head.html). */
+.report-head {
+  display: grid;
+  gap: 4px;
+  min-width: 0;
+}
+.report-head h1 {
+  font-size: var(--text-heading-2-size);
+  font-weight: var(--text-heading-2-weight);
+  line-height: var(--text-heading-2-leading);
+  word-break: keep-all;
+}
+.report-head p {
+  color: var(--color-text-secondary);
+  font-size: 0.9375rem;
+  word-break: keep-all;
+}
 .diagnosis-stage {
   align-self: flex-start;
   padding: var(--spacing-1) var(--spacing-3);
@@ -587,10 +605,6 @@ h4:not(.astryx-heading) {
   width: min(100%, 72rem);
   /* Same width on every page, centered in the space beside the sidebar. */
   justify-self: center;
-}
-/* Back link above a page title stays at the start, not stretched. */
-.history-view > :first-child {
-  align-self: flex-start;
 }
 .protected-content > .study-page {
   width: 100%;

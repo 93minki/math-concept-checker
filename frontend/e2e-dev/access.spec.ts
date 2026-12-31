@@ -260,4 +260,33 @@ test("다른 계정의 진단과 문제 은행에 접근할 수 없다", async (
   const paged = await historyIds(request, a.accessToken, 2, 3);
   expect(paged).toEqual(aIds.slice(0, paged.length));
   expect(paged.length).toBe(Math.min(6, aIds.length));
+
+  // Plan #58: the per-unit cards and the unit filter read own records only.
+  expect((await request.get(`${api()}/diagnoses/units`)).status()).toBe(401);
+  const unitCards = async (accessToken: string) => {
+    const response = await request.get(`${api()}/diagnoses/units`, {
+      headers: headers(accessToken),
+    });
+    expect(response.status()).toBe(200);
+    return (await response.json()) as {
+      unit: { id: number };
+      latest: { id: string };
+    }[];
+  };
+  const bCard = (await unitCards(b.accessToken)).find(
+    (card) => card.unit.id === unit.id,
+  );
+  expect(bCard?.latest.id).toBe(diagnosis.id);
+  const aCards = await unitCards(a.accessToken);
+  expect(aCards.map((card) => card.latest.id)).not.toContain(diagnosis.id);
+  const filtered = await request.get(`${api()}/diagnoses`, {
+    headers: headers(b.accessToken),
+    params: { unit_id: unit.id, limit: 50 },
+  });
+  expect(filtered.status()).toBe(200);
+  const filteredIds = ((await filtered.json()) as HistoryPage).items.map(
+    (item) => item.id,
+  );
+  expect(filteredIds).toContain(diagnosis.id);
+  expect(filteredIds).not.toContain(ownStarted.id);
 });

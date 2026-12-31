@@ -149,12 +149,13 @@ async function openHistory(page: Page, diagnosisId: string) {
   await expect(
     page.getByRole("heading", { name: "지난 기록", exact: true }),
   ).toBeVisible();
-  const entry = page.locator(`a[href="/diagnoses/${diagnosisId}"]`);
-  // Newest first: the diagnosis we just touched is the first card.
-  await expect(page.locator('a[href^="/diagnoses/"]').first()).toHaveAttribute(
-    "href",
-    `/diagnoses/${diagnosisId}`,
-  );
+  // One card per unit, most recent activity first: the diagnosis we just
+  // touched heads the first card (plan #58, mockup A). The "풀던 단원" band
+  // above the cards may link to it too, so look inside the cards.
+  const entry = page.locator(`.hv-cards a[href="/diagnoses/${diagnosisId}"]`);
+  await expect(
+    page.locator('.hv-cards a[href^="/diagnoses/"]').first(),
+  ).toHaveAttribute("href", `/diagnoses/${diagnosisId}`);
   await expect(entry).toBeInViewport();
   await noHorizontalOverflow(page);
   return entry;
@@ -219,7 +220,12 @@ test("진단을 이어 풀고 리포트를 확인한 뒤 다른 변형을 받는
   // report and stored math rendered by KaTeX.
   const finishedId = diagnosisId(page);
   const finished = await openHistory(page, finishedId);
-  await expect(finished).toContainText("완료");
+  // A finished row shows its unit stage, or "완료 · 리포트 아직 없음"
+  // (F1, re-critique F2), and when it ended (re-critique F3).
+  await expect(finished).toContainText(
+    /깊이 이해|기본 이해|아직 이해 못 함|완료 · 리포트 아직 없음/,
+  );
+  await expect(finished).toContainText(/끝냄/);
   await finished.click();
   await expect(page).toHaveURL(new RegExp(`/diagnoses/${finishedId}$`));
   await expect(
@@ -231,7 +237,19 @@ test("진단을 이어 풀고 리포트를 확인한 뒤 다른 변형을 받는
   await expect(page.locator(".katex").first()).toBeVisible();
   await expect(page.getByText("수식을 표시하지 못했어요")).toHaveCount(0);
   await noHorizontalOverflow(page);
-  await page.getByRole("link", { name: "← 단원 선택으로" }).click();
+  // Re-critique F5: the report belongs to "지난 기록" in the menu, and its
+  // link goes back to the list it was opened from.
+  const menu = page.getByRole("navigation", { name: "주 메뉴" });
+  await expect(
+    menu.getByRole("link", { name: "지난 기록", exact: true }),
+  ).toHaveAttribute("aria-current", "page");
+  await page.getByRole("link", { name: "← 지난 기록" }).click();
+  await expect(page).toHaveURL(/\/history$/);
+  await expect(
+    page.locator(`.hv-cards a[href="/diagnoses/${finishedId}"]`),
+  ).toBeFocused();
+  await menu.getByRole("link", { name: "학습하기", exact: true }).click();
+  await expect(page).toHaveURL(/\/$/);
   await start(page);
   for (let i = 0; i < first.bodies.length; i++) {
     await expect(progress(page)).toHaveText(
@@ -253,12 +271,14 @@ test("진단을 이어 풀고 리포트를 확인한 뒤 다른 변형을 받는
   // F-10: an in-progress diagnosis opens from the list and continues.
   const runningId = diagnosisId(page);
   const running = await openHistory(page, runningId);
-  // The status badge sits beside the link in the same list row (Astryx
-  // ListItem endContent), so check the row.
-  await expect(running.locator("xpath=ancestor::li[1]")).toContainText(
-    "진행 중",
-  );
-  await expect(running).toContainText("이어서 풀기");
+  // The status is inside the link's name (plan #58 F12).
+  await expect(running).toContainText("진행 중");
+  // The "풀던 단원" band leads to the newest diagnosis in progress (F9).
+  await expect(
+    page
+      .getByRole("region", { name: "이어서 풀기" })
+      .getByRole("link", { name: /이어서 풀기/ }),
+  ).toHaveAttribute("href", `/diagnoses/${runningId}`);
   await running.click();
   await expect(page).toHaveURL(new RegExp(`/diagnoses/${runningId}$`));
   await expect(progress(page)).toHaveText(/^1\s*\/\s*\d+$/);
