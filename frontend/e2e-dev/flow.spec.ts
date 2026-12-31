@@ -29,17 +29,15 @@ async function start(page: Page) {
   await noHorizontalOverflow(page);
   await expect(card.locator(".learning-state")).toBeVisible();
   await expect(
-    // The main action comes first; "결과 보기" and ⋯ follow it (plan #56).
+    // The main action (or a low result's "결과 보기") leads the actions.
     card.locator(".learning-actions > .astryx-button").first(),
   ).toBeVisible();
   if (await card.getByRole("link", { name: "이어서 풀기" }).isVisible()) {
-    const more = card.getByRole("button", { name: `${unitName} 더보기` });
-    await more.click();
-    await expect(more).toHaveAttribute("aria-expanded", "true");
-    await page.keyboard.press("Escape");
-    await expect(more).toHaveAttribute("aria-expanded", "false");
-    await more.click();
-    await page.getByRole("menuitem", { name: "새로 시작하기" }).click();
+    // "처음부터 다시 풀기" asks once in a dialog (re-critique F2, F23).
+    await card.getByRole("button", { name: "처음부터 다시 풀기" }).click();
+    const dialog = page.getByRole("dialog", { name: "처음부터 다시 풀까요?" });
+    await expect(dialog).toContainText("지금 풀던 진단은 중단돼요.");
+    await dialog.getByRole("button", { name: "새로 시작하기" }).click();
   } else {
     await card
       .getByRole("button", { name: /^(진단 시작하기|다시 진단하기)$/ })

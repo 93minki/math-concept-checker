@@ -63,13 +63,14 @@ export const grades = ["중1", "중2", "중3"] as const;
 export type Grade = (typeof grades)[number];
 export const gradeStorageKey = "home-grade";
 /**
- * The grade shown first (plan #56 decision 4): the grade of a diagnosis in
- * progress, then the grade last viewed on this device, then 중1.
+ * The grade shown first (plan #56 decision 4, changed 2026-12-31 by
+ * re-critique F15): the grade the student last chose on this device, then
+ * the grade of a diagnosis in progress, then 중1.
  */
 export function initialGrade(units: Unit[], stored: string | null): Grade {
-  const active = units.find((unit) => unit.in_progress_diagnosis_id);
-  if (active) return active.grade;
-  return grades.find((grade) => grade === stored) ?? "중1";
+  const remembered = grades.find((grade) => grade === stored);
+  if (remembered) return remembered;
+  return units.find((unit) => unit.in_progress_diagnosis_id)?.grade ?? "중1";
 }
 
 export type UnitMatch = { unit: Unit; concept: string | null };

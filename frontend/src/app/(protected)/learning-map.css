@@ -54,9 +54,26 @@
   text-wrap: pretty;
 }
 
-/* Resume band: phones only (decision 5); desktop opens the unit instead. */
+/* Resume band: phones always (decision 5); desktop opens the unit instead,
+   so there it is one line only when the unit is in another grade (F16). */
 .resume-band {
   display: none;
+}
+@media (min-width: 900px) {
+  .resume-band[data-other-grade="true"] {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--spacing-2) var(--spacing-4);
+    padding: var(--spacing-2) var(--spacing-2) var(--spacing-2) var(--spacing-4);
+    border-radius: var(--radius-container);
+    background: var(--color-accent-muted);
+  }
+  .resume-band p {
+    min-width: 0;
+    color: var(--color-text-primary);
+  }
 }
 @media (max-width: 899px) {
   .resume-band {
@@ -70,6 +87,9 @@
     min-width: 0;
     color: var(--color-text-primary);
     font-size: 1.0625rem;
+  }
+  .resume-band > .astryx-button {
+    width: 100%;
   }
 }
 .resume-key {
@@ -96,6 +116,16 @@
 .summary-title {
   font-size: 1.0625rem;
   font-variant-numeric: tabular-nums;
+}
+.quota {
+  display: inline-grid;
+  justify-items: end;
+  gap: 2px;
+}
+.quota-hint {
+  color: var(--color-text-secondary);
+  font-size: 0.8125rem;
+  text-align: end;
 }
 .quota-badge {
   display: inline-flex;
@@ -160,6 +190,11 @@
   align-items: center;
   gap: var(--spacing-1);
 }
+/* A stage with no unit steps back, so a low result is not all there is
+   (F10). Text stays 4.5:1; only the swatch fades. */
+.stage-key li[data-zero] i {
+  opacity: 0.35;
+}
 .stage-key i {
   width: 0.625rem;
   height: 0.625rem;
@@ -180,18 +215,20 @@
   border-radius: var(--radius-container);
   background: var(--color-background-card);
 }
-.home-page .path-title {
-  font-size: 1rem;
-  font-weight: 700;
+.path-hint {
+  color: var(--color-text-secondary);
+  font-size: 0.8125rem;
   line-height: 1.4;
 }
 .path-plot {
   --dot: 42px;
   --ribbon-w: 40px;
   --halo: var(--color-background-card);
+  /* Very pale, a soft background rather than a road (re-critique F12,
+     user 2026-12-31): half of the first build's 9% / 15%. */
   --ribbon: light-dark(
-    color-mix(in srgb, var(--color-accent) 9%, transparent),
-    color-mix(in srgb, var(--color-accent) 15%, transparent)
+    color-mix(in srgb, var(--color-accent) 4.5%, transparent),
+    color-mix(in srgb, var(--color-accent) 7.5%, transparent)
   );
   --ribbon-hi: light-dark(
     color-mix(in srgb, var(--color-accent) 22%, transparent),
@@ -241,7 +278,7 @@
    height and nothing jumps when `layoutPath` places them. */
 .path-plot:not([data-laid]) .path-list {
   display: grid;
-  gap: calc(112px - 52px);
+  gap: calc(80px - 52px);
   padding-block: 34px;
 }
 .learning-row.path-row {
@@ -292,13 +329,13 @@
   font-variant-numeric: tabular-nums;
   transition: transform 160ms var(--ease-out);
 }
-.path-node[data-state="deep"] .path-dot {
+:is(.path-node, .search-node)[data-state="deep"] > .path-dot {
   border-color: var(--stage-deep);
   background: var(--stage-deep);
   color: var(--color-on-accent);
 }
 /* Half-filled point: basic understanding. The fill is the mark. */
-.path-node[data-state="basic"] .path-dot {
+:is(.path-node, .search-node)[data-state="basic"] > .path-dot {
   border: 3px solid var(--stage-basic);
   background: linear-gradient(
     90deg,
@@ -306,24 +343,31 @@
     var(--stage-basic) 50%
   );
 }
-.path-node[data-state="not_yet"] .path-dot {
+:is(.path-node, .search-node)[data-state="not_yet"] > .path-dot {
   border: 3px solid var(--stage-not-yet);
   color: var(--stage-not-yet);
 }
-.path-node[data-state="in_progress"] .path-dot {
+:is(.path-node, .search-node)[data-state="in_progress"] > .path-dot {
   border: 3px solid var(--color-accent);
   color: var(--color-accent);
 }
-.path-node[data-state="done_unknown"] .path-dot {
+:is(.path-node, .search-node)[data-state="done_unknown"] > .path-dot {
   border-color: var(--stage-done);
   color: var(--stage-done);
 }
-.path-node[data-state="unavailable"] .path-dot {
+:is(.path-node, .search-node)[data-state="unavailable"] > .path-dot {
   border-style: dashed;
   color: var(--color-text-secondary);
 }
-.home-page .path-list .path-node:disabled {
+/* Not ready: still focusable and readable (F18); only the point fades. */
+.home-page
+  :is(
+    .path-list .path-node,
+    .search-results .search-node
+  )[aria-disabled="true"] {
   cursor: default;
+}
+:is(.path-node, .search-node)[aria-disabled="true"] > .path-dot {
   opacity: 0.55;
 }
 .path-text {
@@ -349,23 +393,56 @@
   overflow-wrap: anywhere;
 }
 .path-state {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
   color: var(--color-text-secondary);
   font-size: 0.8125rem;
   line-height: 1.3;
 }
+/* The point's small copy beside the stage word (F20): same colour and
+   shape meaning, decorative. */
+.path-mini {
+  flex: none;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  border: 1.5px solid var(--neutral-edge);
+}
+.path-mini[data-state="deep"] {
+  border-color: var(--stage-deep);
+  background: var(--stage-deep);
+}
+.path-mini[data-state="basic"] {
+  border-color: var(--stage-basic);
+  background: linear-gradient(90deg, transparent 50%, var(--stage-basic) 50%);
+}
+.path-mini[data-state="not_yet"] {
+  border: 2px solid var(--stage-not-yet);
+}
+.path-mini[data-state="in_progress"] {
+  border: 2px solid var(--color-accent);
+}
+.path-mini[data-state="done_unknown"] {
+  border-color: var(--stage-done);
+  background: var(--stage-done);
+}
+.path-mini[data-state="unavailable"] {
+  border-style: dashed;
+}
 /* Selection and hover tint only the label, so the deeper band around the
    chosen dot stays visible. */
-.path-node:not(:disabled):hover .path-text {
+.path-node:not([aria-disabled]):hover .path-text {
   background: color-mix(
     in srgb,
     var(--color-background-muted) 80%,
     var(--color-background-card)
   );
 }
-.path-node:not(:disabled):active .path-text {
+.path-node:not([aria-disabled]):active .path-text {
   background: var(--color-background-muted);
 }
-.path-node:not(:disabled):active .path-dot {
+.path-node:not([aria-disabled]):active .path-dot {
   transform: scale(0.9);
 }
 .path-node[aria-current="true"] .path-text {
@@ -418,14 +495,36 @@
 .path-placeholder {
   color: var(--color-text-secondary);
 }
-.detail-head {
+/* First visit (F8): how to pick, in place of an empty panel. */
+.path-guide {
   display: grid;
-  grid-template-columns: auto minmax(0, 1fr);
   gap: var(--spacing-3);
-  align-items: start;
 }
-.detail-head > .learning-info:only-child {
-  grid-column: 1 / -1;
+.path-guide h3 {
+  font-size: 1.25rem;
+  line-height: 1.35;
+}
+.path-guide ul {
+  display: grid;
+  gap: var(--spacing-2);
+  list-style: none;
+}
+.path-guide li {
+  position: relative;
+  padding-inline-start: var(--spacing-4);
+  color: var(--color-text-primary);
+  line-height: 1.55;
+  word-break: keep-all;
+}
+.path-guide li::before {
+  content: "";
+  position: absolute;
+  left: var(--spacing-1);
+  top: 0.7em;
+  width: 0.3rem;
+  height: 0.3rem;
+  border-radius: var(--radius-full);
+  background: var(--color-accent);
 }
 .learning-info {
   display: grid;
@@ -452,17 +551,19 @@
   margin-top: var(--spacing-1);
   white-space: nowrap;
 }
+.learning-info .last-result,
+.learning-info .unavailable-note {
+  color: var(--color-text-primary);
+}
+.quota-out-note {
+  color: var(--color-on-warning-muted);
+  background: var(--color-warning-muted);
+  border-radius: var(--radius-element);
+  padding: var(--spacing-2) var(--spacing-3);
+  font-size: 0.875rem;
+}
 .learning-state-plain {
   color: var(--color-text-secondary);
-}
-.concept-icon {
-  display: grid;
-  place-items: center;
-  width: 4rem;
-  height: 4rem;
-  border-radius: var(--radius-container);
-  background: var(--color-accent-muted);
-  color: var(--color-accent);
 }
 .start-error {
   display: flex;
@@ -483,16 +584,30 @@
 }
 .learning-actions {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
   gap: var(--spacing-2);
-  align-items: center;
 }
-.learning-actions > * {
-  grid-column: 1 / -1;
+/* "처음부터 다시 풀기" (F23): a small text button under the actions. */
+.home-page button.restart-link[type] {
+  justify-self: start;
+  min-height: var(--size-element-lg);
+  margin-top: calc(-1 * var(--spacing-2));
+  padding: 0 var(--spacing-1);
+  border: 0;
+  border-radius: var(--radius-element);
+  background: transparent;
+  color: var(--color-text-secondary);
+  font: inherit;
+  font-size: 0.875rem;
+  font-weight: 600;
+  text-decoration: underline;
+  text-underline-offset: 3px;
 }
-/* In progress: the main button shares its row with the ⋯ menu. */
-.learning-actions[data-more] > :nth-child(-n + 2) {
-  grid-column: auto;
+.home-page button.restart-link[type]:hover:not(:disabled) {
+  color: var(--color-text-primary);
+}
+.home-page button.restart-link[type]:disabled {
+  cursor: default;
+  opacity: 0.6;
 }
 .concept-section {
   padding-top: var(--spacing-4);
@@ -541,33 +656,103 @@
   background: var(--color-accent-muted);
 }
 
-/* Search results: one card, grade subheadings, compact rows. */
+/* Search: grade chips and the quota badge (F4, F21), a live count (F5),
+   then one card of row buttons (F3). */
+.search-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--spacing-2) var(--spacing-3);
+}
+/* The chosen grade chip reads like the chosen grade tab. */
+.home-page .search-head [role="group"] button[aria-pressed="true"] {
+  background: var(--color-accent-muted);
+  color: var(--color-text-accent);
+}
+.search-count:empty {
+  display: none;
+}
+.search-count {
+  color: var(--color-text-secondary);
+  font-size: 0.9375rem;
+  word-break: keep-all;
+}
+.unit-selection > .search-count + .astryx-button {
+  justify-self: start;
+}
 .search-results {
   display: grid;
   gap: var(--spacing-4);
-  padding: var(--spacing-4) var(--spacing-5);
+  min-width: 0;
+  padding: var(--spacing-4) var(--spacing-3);
   border: 1px solid var(--color-border);
   border-radius: var(--radius-container);
   background: var(--color-background-card);
 }
-.search-results > .astryx-button {
-  justify-self: start;
-}
 .search-group {
   display: grid;
-  gap: var(--spacing-3);
+  gap: var(--spacing-1);
 }
 .search-group h3 {
-  font-size: 1.125rem;
+  padding-inline: var(--spacing-2);
+  font-size: 1rem;
 }
-.learning-row.search-row {
+.search-group ul {
   display: grid;
-  gap: var(--spacing-3);
-  padding-block: var(--spacing-3);
-  border-bottom: 1px solid var(--color-border);
+  gap: 2px;
+  list-style: none;
 }
-.search-row .learning-actions {
-  max-width: 24rem;
+.home-page .search-results .search-node {
+  --dot: 32px;
+  display: flex;
+  align-items: center;
+  gap: var(--spacing-3);
+  width: 100%;
+  min-height: 52px;
+  padding: 6px var(--spacing-2);
+  border: 0;
+  border-radius: var(--radius-element);
+  background: none;
+  color: var(--color-text-primary);
+  font: inherit;
+  text-align: start;
+}
+.search-node > .path-dot {
+  box-shadow: none;
+  font-size: 0.8125rem;
+}
+.search-node > .path-dot svg {
+  width: 16px;
+  height: 16px;
+}
+.home-page .search-results .search-node:not([aria-disabled]):hover {
+  background: var(--color-background-muted);
+}
+.home-page .search-results .search-node[aria-current="true"] {
+  background: var(--color-accent-muted);
+}
+.home-page .search-results .search-node:focus-visible {
+  outline: 2px solid var(--color-accent);
+  outline-offset: 2px;
+}
+.search-text {
+  display: grid;
+  gap: 1px;
+  min-width: 0;
+}
+.search-name {
+  font-weight: 600;
+  line-height: 1.35;
+  word-break: keep-all;
+  overflow-wrap: anywhere;
+}
+.search-meta {
+  color: var(--color-text-secondary);
+  font-size: 0.8125rem;
+  line-height: 1.35;
+  word-break: keep-all;
+  overflow-wrap: anywhere;
 }
 
 /* Phone sheet (Astryx BottomSheet: scrim, focus kept inside, Escape and a tap
@@ -592,17 +777,9 @@
   background: transparent;
   color: var(--color-text-secondary);
 }
-.unit-sheet .detail-head {
+.unit-sheet .learning-info {
   padding-top: var(--spacing-4);
   padding-right: var(--size-element-lg);
-}
-.unit-sheet .concept-icon {
-  width: 3rem;
-  height: 3rem;
-}
-.unit-sheet .concept-icon svg {
-  width: 30px;
-  height: 30px;
 }
 .unit-sheet .learning-info h3 {
   font-size: 1.375rem;
@@ -622,11 +799,58 @@
     padding: var(--spacing-4) 10px 22px;
   }
   .path-plot:not([data-laid]) .path-list {
-    gap: calc(94px - 52px);
+    gap: calc(72px - 52px);
   }
-  .home-summary,
-  .search-results {
-    padding: var(--spacing-4);
+  /* Shorter summary so more of the path is on the first screen (F6). */
+  .home-summary {
+    gap: var(--spacing-2);
+    padding: var(--spacing-3) var(--spacing-4);
+  }
+  .summary-title {
+    font-size: 1rem;
+  }
+  .path-card {
+    padding-top: var(--spacing-3);
+  }
+  .path-plot {
+    margin-top: 4px;
+  }
+  .path-plot:not([data-laid]) .path-list {
+    padding-block: 18px 24px;
+  }
+  .home-page .unit-selection {
+    gap: 10px;
+  }
+  .home-page .grade-tabs .astryx-tab {
+    padding-block: var(--spacing-2);
+  }
+  /* The per-stage counts fold away on phones; the bar's name still reads
+     them (F6). */
+  .stage-key {
+    display: none;
+  }
+  .summary-head {
+    gap: var(--spacing-1) var(--spacing-3);
+  }
+  .quota {
+    justify-items: start;
+  }
+  .quota-hint {
+    text-align: start;
+  }
+  /* Resume band in one row: the unit beside its button (F6). */
+  .resume-band {
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: center;
+    padding: var(--spacing-3);
+  }
+  .resume-band p {
+    font-size: 0.9375rem;
+    line-height: 1.4;
+    word-break: keep-all;
+  }
+  .resume-band > .astryx-button {
+    width: auto;
   }
   .home-welcome {
     gap: var(--spacing-3);

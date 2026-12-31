@@ -27,10 +27,12 @@ export function layoutPath(plot: HTMLElement): { points: number[][] } {
   const dot = parseFloat(style.getPropertyValue("--dot")) || 42;
   const ribbon = parseFloat(style.getPropertyValue("--ribbon-w")) || 40;
   const pad = 4;
-  const top = 34;
-  const bottom = 34;
-  const rowGap = wide ? 44 : 30;
-  const minRow = wide ? 112 : 94;
+  const top = wide ? 34 : 18;
+  const bottom = wide ? 34 : 24;
+  // Tight enough that one grade (8 units) nearly fits a 1280×800 screen and
+  // three or more points show on a 360×800 phone (re-critique F6, F7).
+  const rowGap = wide ? 24 : 18;
+  const minRow = wide ? 80 : 72;
   const half = dot / 2;
   const edge = pad + half;
   // Alternate edges, each turn pulled in by a different share of the card;
@@ -142,7 +144,7 @@ export function layoutPath(plot: HTMLElement): { points: number[][] } {
       // selection appears in place instead of sliding in from the corner.
       const appearing = (glow.getAttribute("r") ?? "0") === "0";
       if (appearing) glow.style.transition = "none";
-      glow.setAttribute("r", wide ? "110" : "84");
+      glow.setAttribute("r", wide ? "88" : "68");
       glow.style.setProperty("cx", `${points[selected][0]}px`);
       glow.style.setProperty("cy", `${points[selected][1]}px`);
       if (appearing) {

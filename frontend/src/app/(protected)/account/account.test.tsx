@@ -193,3 +193,28 @@ test("로그아웃에 실패하면 내 정보에 오류를 보인다", async () 
   );
   expect(mock.push).not.toHaveBeenCalled();
 });
+test("내 정보에서 시스템 설정 따르기를 고를 수 있다", async () => {
+  document.cookie = "theme=dark; path=/";
+  try {
+    render(<AccountPage />);
+    const group = await screen.findByRole("group", { name: "화면 테마" });
+    expect(
+      within(group)
+        .getByRole("button", { name: "다크" })
+        .getAttribute("aria-pressed"),
+    ).toBe("true");
+    fireEvent.click(
+      within(group).getByRole("button", { name: "시스템 설정 따르기" }),
+    );
+    expect(document.cookie).not.toContain("theme=");
+    expect(
+      within(group)
+        .getByRole("button", { name: "시스템 설정 따르기" })
+        .getAttribute("aria-pressed"),
+    ).toBe("true");
+  } finally {
+    document.cookie = "theme=; path=/; max-age=0";
+    localStorage.clear();
+    delete document.documentElement.dataset.theme;
+  }
+});

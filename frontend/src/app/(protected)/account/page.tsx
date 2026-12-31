@@ -14,6 +14,7 @@ import { deleteAccount } from "@/lib/diagnosis-api";
 import { useHydrated } from "@/lib/use-hydrated";
 import { useSignOut } from "@/lib/use-sign-out";
 import { LogoutIcon } from "@/components/nav-icons";
+import { ThemeSettingControl } from "@/components/theme-button";
 
 type AccountInfo = { email: string; createdAt: string; kakao: boolean };
 export default function AccountPage() {
@@ -124,6 +125,14 @@ export default function AccountPage() {
                 </dd>
               </dl>
             </Card>
+          </section>
+          <section className="stack">
+            <h2>화면 테마</h2>
+            <p>
+              머리말의 테마 버튼은 라이트와 다크를 바꿔요. 기기 설정을 따르려면
+              여기서 골라요.
+            </p>
+            <ThemeSettingControl />
           </section>
           <section className="stack">
             <h2>약관 다시 보기</h2>

@@ -2,8 +2,11 @@ import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { expect, test, type Page } from "@playwright/test";
 import { renderToStaticMarkup } from "react-dom/server";
+import { Tab, TabList } from "@astryxdesign/core/TabList";
+import { TextInput } from "@astryxdesign/core/TextInput";
 import LearningMap, {
   Details,
+  ResumeBand,
   Summary,
   type UnitActions,
 } from "../src/app/(protected)/learning-map";
@@ -76,6 +79,7 @@ const actions: UnitActions = {
   starting: null,
   startError: null,
   start: () => {},
+  restart: () => {},
   conflictNode: () => null,
 };
 async function show(page: Page, markup: string, theme: "light" | "dark") {
@@ -184,14 +188,15 @@ for (const theme of ["light", "dark"] as const) {
 
       // Names and stage words stay readable in both themes; every dot's
       // rim (the stage colour) stands 3:1 off the card (WCAG 1.4.11).
+      // The "준비 중" unit's words stay readable too (F18): only its point fades.
       const texts = await page
-        .locator(".path-node:not(:disabled) :is(.path-name, .path-state)")
+        .locator(".path-node :is(.path-name, .path-state)")
         .evaluateAll(measureTextContrast);
-      expect(texts).toHaveLength(14);
+      expect(texts).toHaveLength(16);
       for (const text of texts)
         expect(text.contrast).toBeGreaterThanOrEqual(4.5);
       const rims = await page
-        .locator(".path-node:not(:disabled) .path-dot")
+        .locator(".path-node:not([aria-disabled]) .path-dot")
         .evaluateAll((dots) => {
           const probes = dots.map((dot) => {
             const probe = document.createElement("span");
@@ -215,8 +220,33 @@ for (const theme of ["light", "dark"] as const) {
           .first()
           .evaluate((node) => getComputedStyle(node).outlineStyle),
       ).not.toBe("none");
-      // The disabled "준비 중" unit is dimmed.
-      await expect(page.locator(".path-node").last()).toBeDisabled();
+      // The "준비 중" unit is focusable and marked, its point dimmed (F18).
+      const unready = page.locator(".path-node").last();
+      await expect(unready).toHaveAttribute("aria-disabled", "true");
+      await unready.focus();
+      await expect(unready).toBeFocused();
+      expect(
+        await unready.evaluate((node) => ({
+          node: getComputedStyle(node).opacity,
+          dot: getComputedStyle(node.querySelector(".path-dot")!).opacity,
+        })),
+      ).toEqual({ node: "1", dot: "0.55" });
+      // A small stage point sits beside each name (F20).
+      const minis = await page
+        .locator(".path-mini")
+        .evaluateAll((nodes) =>
+          nodes.map((node) => node.getBoundingClientRect().width),
+        );
+      expect(minis).toHaveLength(8);
+      for (const size of minis) expect(size).toBe(8);
+      if (width === 1280) {
+        // One grade nearly fits a 1280×800 screen (F7).
+        const height = await plot.evaluate(
+          (node) => node.getBoundingClientRect().height,
+        );
+        console.log(`path height ${theme} ${width}: ${Math.round(height)}px`);
+        expect(height).toBeLessThanOrEqual(720);
+      }
     }
   });
 
@@ -341,6 +371,146 @@ for (const theme of ["light", "dark"] as const) {
       const end = await page.locator("#page-end").boundingBox();
       const top = await bar.boundingBox();
       expect(end!.y + end!.height).toBeLessThanOrEqual(top!.y);
+      expect(await overflowX(page)).toBeLessThanOrEqual(0);
+    }
+  });
+
+  test(`${theme} 폰 첫 화면에 경로 점이 3개 이상 탭 바 위에 보이고 Tab 포커스가 탭 바에 가리지 않는다`, async ({
+    page,
+  }, info) => {
+    test.skip(info.project.name !== "mobile", "폰 너비 전용");
+    for (const width of [360, 320]) {
+      await page.setViewportSize({ width, height: 800 });
+      await show(
+        page,
+        renderToStaticMarkup(
+          <div className="protected-layout">
+            <PhoneNav
+              items={[...studentItems, accountItem]}
+              home="/"
+              pathname="/"
+            />
+            <div className="protected-content">
+              <main className="study-page home-page">
+                <section className="stack unit-selection">
+                  <h1>진단할 단원을 골라요</h1>
+                  <TextInput
+                    label="단원 검색"
+                    value=""
+                    onChange={() => {}}
+                    width="100%"
+                    size="lg"
+                  />
+                  <div className="grade-tabs">
+                    <TabList
+                      value="중2"
+                      onChange={() => {}}
+                      aria-label="학년 선택"
+                      size="lg"
+                      layout="fill"
+                    >
+                      {["중1", "중2", "중3"].map((item) => (
+                        <Tab key={item} value={item} label={item} />
+                      ))}
+                    </TabList>
+                  </div>
+                  <ResumeBand unit={units[2]} grade="중2" />
+                  <Summary
+                    units={units}
+                    grade="중2"
+                    quota={{
+                      limit: 3,
+                      used: 2,
+                      remaining: 1,
+                      unlimited: false,
+                      resets_at: null,
+                    }}
+                  />
+                  <LearningMap units={units} grade="중2" {...actions} />
+                </section>
+              </main>
+            </div>
+          </div>,
+        ),
+        theme,
+      );
+      await page.locator(".path-plot").evaluate(layoutPath);
+      await page.evaluate(() => window.scrollTo(0, 0));
+      const bar = (await page
+        .getByRole("navigation", { name: "주 메뉴" })
+        .boundingBox())!;
+      // Returning student, unit in progress, quota hint shown (F6).
+      const dots = await page
+        .locator(".path-node .path-dot")
+        .evaluateAll((nodes) =>
+          nodes.map((node) => node.getBoundingClientRect().bottom),
+        );
+      const above = dots.filter((bottom) => bottom <= bar.y).length;
+      console.log(`first screen ${theme} ${width}: ${above} points above bar`);
+      expect(above).toBeGreaterThanOrEqual(3);
+      expect(await overflowX(page)).toBeLessThanOrEqual(0);
+
+      // Keyboard focus scrolled into view stops above the tab bar (F1).
+      await page.locator(".path-node").first().focus();
+      for (let step = 0; step < 8; step++) {
+        const box = await page.evaluate(() => {
+          const node = document.activeElement!.getBoundingClientRect();
+          const tabbar = document
+            .querySelector(".phone-tabbar")!
+            .getBoundingClientRect();
+          return {
+            inBar: !!document.activeElement!.closest(".phone-tabbar"),
+            bottom: node.bottom,
+            top: tabbar.top,
+          };
+        });
+        if (box.inBar) break;
+        expect(box.bottom).toBeLessThanOrEqual(box.top);
+        await page.keyboard.press("Tab");
+      }
+    }
+  });
+
+  test(`${theme} 검색 결과 줄은 버튼 하나이고 44px 이상이며 넘치지 않는다`, async ({
+    page,
+  }, info) => {
+    const widths = info.project.name === "mobile" ? [360, 320] : [1280];
+    for (const width of widths) {
+      await page.setViewportSize({ width, height: 800 });
+      await show(
+        page,
+        renderToStaticMarkup(
+          <main className="study-page home-page">
+            <LearningMap
+              units={units}
+              grade="중2"
+              search={units.map((unit, index) => ({
+                unit,
+                concept: index === 1 ? "일차식의 덧셈과 뺄셈" : null,
+              }))}
+              {...actions}
+            />
+          </main>,
+        ),
+        theme,
+      );
+      const rows = page.locator(".search-results .search-node");
+      await expect(rows).toHaveCount(8);
+      // No start buttons inside the list (F3).
+      await expect(page.locator(".search-results .astryx-button")).toHaveCount(
+        0,
+      );
+      for (const box of await rows.evaluateAll((nodes) =>
+        nodes.map((node) => node.getBoundingClientRect().toJSON()),
+      )) {
+        expect(box.height).toBeGreaterThanOrEqual(44);
+        expect(box.width).toBeGreaterThanOrEqual(44);
+      }
+      const texts = await page
+        .locator(".search-node :is(.search-name, .search-meta)")
+        .evaluateAll(measureTextContrast);
+      for (const text of texts)
+        expect(text.contrast).toBeGreaterThanOrEqual(4.5);
       expect(await overflowX(page)).toBeLessThanOrEqual(0);
     }
   });

@@ -4,16 +4,21 @@ import Mascot from "@/components/mascot";
 import { Button } from "@astryxdesign/core/Button";
 import { Dialog, DialogHeader } from "@astryxdesign/core/Dialog";
 import { HStack } from "@astryxdesign/core/HStack";
+import { VStack } from "@astryxdesign/core/VStack";
 import { InternationalizationProvider } from "@astryxdesign/core/i18n";
 import { Layout, LayoutContent, LayoutFooter } from "@astryxdesign/core/Layout";
 import { TextInput } from "@astryxdesign/core/TextInput";
 import { TabList, Tab } from "@astryxdesign/core/TabList";
 import koKR from "@astryxdesign/core/locales/ko-KR.generated.js";
 import { useRouter } from "next/navigation";
+import {
+  ToggleButton,
+  ToggleButtonGroup,
+} from "@astryxdesign/core/ToggleButton";
 import LearningMap, {
-  ArrowIcon,
+  QuotaBadge,
+  ResumeBand,
   Summary,
-  UnitRow,
   type StartState,
   type UnitActions,
 } from "./learning-map";
@@ -57,10 +62,25 @@ function storeGrade(grade: Grade) {
   }
 }
 
+/** 와/과 after a quoted search word: 과 after a final consonant. */
+function withParticle(word: string) {
+  const code = word.charCodeAt(word.length - 1) - 0xac00;
+  const batchim = code >= 0 && code <= 11171 && code % 28 !== 0;
+  return `‘${word}’${batchim ? "과" : "와"}`;
+}
+
+type Confirm = {
+  unit: Unit;
+  restart: boolean;
+  /** "처음부터 다시 풀기": ask about the restart (and the quota at once). */
+  askRestart: boolean;
+};
+
 export default function UnitSelection() {
   const router = useRouter();
   const [grade, setGrade] = useState<Grade>("중1");
   const conflictRef = useRef<HTMLElement>(null);
+  const searchRef = useRef<HTMLInputElement>(null);
   const gradePicked = useRef(false);
   const [units, setUnits] = useState<Unit[] | null>(null);
   const [unitsError, setUnitsError] = useState(false);
@@ -71,10 +91,7 @@ export default function UnitSelection() {
   const [startError, setStartError] = useState<number | null>(null);
   const [quota, setQuota] = useState<Quota | null>(null);
   const [quotaError, setQuotaError] = useState(false);
-  const [pendingStart, setPendingStart] = useState<{
-    unit: Unit;
-    restart: boolean;
-  } | null>(null);
+  const [confirm, setConfirm] = useState<Confirm | null>(null);
   const [conflict, setConflict] = useState<{ unit: Unit; id: string } | null>(
     null,
   );
@@ -117,21 +134,26 @@ export default function UnitSelection() {
     if (typeof node.scrollIntoView === "function")
       node.scrollIntoView({ block: "nearest" });
   }, [conflict]);
+  const quotaOut = !!quota && !quota.unlimited && quota.remaining === 0;
+  function clearStartState() {
+    setStartError(null);
+    setConflict(null);
+  }
   function chooseGrade(value: string) {
     const next = grades.find((item) => item === value);
     if (!next) return;
     setGrade(next);
     storeGrade(next);
-    if (query.trim()) setSearchGrade(next);
+    clearStartState();
   }
   function requestStart(unit: Unit, restart = false) {
-    if (quota && !quota.unlimited && quota.remaining === 0)
-      setPendingStart({ unit, restart });
+    if (quotaOut) setConfirm({ unit, restart, askRestart: false });
     else void start(unit, restart);
   }
   async function start(unit: Unit, restart = false) {
     setStarting({ unitId: unit.id, restart });
     setStartError(null);
+    setConflict(null);
     try {
       const result = await startDiagnosis(unit.id, restart);
       router.push(`/diagnoses/${result.diagnosis_id}`);
@@ -145,9 +167,21 @@ export default function UnitSelection() {
         e.detail.code === "in_progress" &&
         "diagnosis_id" in e.detail &&
         typeof e.detail.diagnosis_id === "string"
-      )
-        setConflict({ unit, id: e.detail.diagnosis_id });
-      else if (!authRedirect(e, router.push)) setStartError(unit.id);
+      ) {
+        // Started elsewhere meanwhile: the unit's main button becomes
+        // "이어서 풀기" for that diagnosis, so the box only offers a restart.
+        const id = e.detail.diagnosis_id;
+        setUnits((list) =>
+          list
+            ? list.map((item) =>
+                item.id === unit.id
+                  ? { ...item, in_progress_diagnosis_id: id }
+                  : item,
+              )
+            : list,
+        );
+        setConflict({ unit, id });
+      } else if (!authRedirect(e, router.push)) setStartError(unit.id);
     } finally {
       setStarting(null);
     }
@@ -155,7 +189,10 @@ export default function UnitSelection() {
   const actions: UnitActions = {
     starting,
     startError,
-    start: (unit, restart) => requestStart(unit, restart),
+    quotaOut,
+    start: (unit) => requestStart(unit),
+    restart: (unit) => setConfirm({ unit, restart: true, askRestart: true }),
+    onSelect: clearStartState,
     conflictNode: (unit) =>
       conflict?.unit.id === unit.id && (
         <section
@@ -164,13 +201,10 @@ export default function UnitSelection() {
           className="unit-conflict stack"
           aria-label="진행 중인 진단"
         >
-          <p>진행 중인 진단이 있어요. 이어서 풀거나 새로 시작할 수 있어요.</p>
-          <Button
-            label="이어서 풀기"
-            variant="secondary"
-            size="lg"
-            href={`/diagnoses/${conflict.id}`}
-          />
+          <p>
+            다른 곳에서 시작한 진단이 있어요. 위의 “이어서 풀기”로 이어서 풀 수
+            있어요. 새로 시작하면 지금 풀던 진단은 중단돼요.
+          </p>
           <Button
             label={
               starting?.unitId === unit.id && starting.restart
@@ -203,6 +237,15 @@ export default function UnitSelection() {
     units.every(
       (unit) => !unit.latest_result && !unit.in_progress_diagnosis_id,
     );
+  const quotaLimit = quota && !quota.unlimited ? quota.limit : null;
+  const searchStatus =
+    !units || !searching
+      ? ""
+      : shownMatches.length
+        ? `검색 결과 ${shownMatches.length}개${searchGrade ? ` · ${searchGrade}` : ""}`
+        : searchGrade && matches.length
+          ? `${searchGrade}에는 맞는 결과가 없어요. “전체”를 누르면 다른 학년 결과가 보여요.`
+          : `${withParticle(query.trim())} 맞는 단원이나 개념이 없어요. 짧게(예: 방정식) 찾아보거나 학년에서 골라 보세요.`;
   return (
     <InternationalizationProvider
       locale="ko-KR"
@@ -220,6 +263,7 @@ export default function UnitSelection() {
           </section>
         )}
         <TextInput
+          ref={searchRef}
           label="단원 검색"
           value={query}
           onChange={(value) => {
@@ -231,44 +275,84 @@ export default function UnitSelection() {
           size="lg"
           hasClear
         />
-        <div className="grade-tabs">
-          <TabList
-            value={searching ? (searchGrade ?? "") : grade}
-            onChange={chooseGrade}
-            role="tablist"
-            aria-label="학년 선택"
+        {searching ? (
+          // While searching, the grades filter the results (F4); the tabs,
+          // which would have no selected tab, are not shown.
+          <div className="search-head">
+            <ToggleButtonGroup
+              label="학년 거르기"
+              type="single"
+              value={searchGrade ?? "all"}
+              onChange={(value) =>
+                setSearchGrade(grades.find((item) => item === value) ?? null)
+              }
+              size="lg"
+            >
+              <ToggleButton value="all" label="전체" />
+              {grades.map((item) => (
+                <ToggleButton key={item} value={item} label={item} />
+              ))}
+            </ToggleButtonGroup>
+            <QuotaBadge quota={quota} quotaError={quotaError} />
+          </div>
+        ) : (
+          <div className="grade-tabs">
+            <TabList
+              value={grade}
+              onChange={chooseGrade}
+              role="tablist"
+              aria-label="학년 선택"
+              size="lg"
+              layout="fill"
+            >
+              {grades.map((item) => (
+                <Tab
+                  key={item}
+                  id={`grade-tab-${item}`}
+                  value={item}
+                  label={item}
+                  panelId={`grade-panel-${item}`}
+                />
+              ))}
+            </TabList>
+          </div>
+        )}
+        {/* Always in the page so the count is announced as it changes (F5). */}
+        <p className="search-count" aria-live="polite" aria-atomic="true">
+          {searchStatus}
+        </p>
+        {units && searching && !shownMatches.length && (
+          <Button
+            label="검색어 지우기"
+            variant="secondary"
             size="lg"
-            layout="fill"
-          >
-            {grades.map((item) => (
-              <Tab
-                key={item}
-                id={`grade-tab-${item}`}
-                value={item}
-                label={item}
-                panelId={`grade-panel-${item}`}
-              />
-            ))}
-          </TabList>
-        </div>
-        {unitsError && (
-          <StatusScreen
-            mood="thinking"
-            title="단원을 불러오지 못했어요"
-            description="인터넷 연결을 확인하고 다시 시도해 주세요."
-            compact
-            actions={
-              <Button
-                label="다시 시도"
-                variant="primary"
-                size="lg"
-                onClick={() => {
-                  setUnitsError(false);
-                  setReload((count) => count + 1);
-                }}
-              />
-            }
+            onClick={() => {
+              setQuery("");
+              setSearchGrade(null);
+              searchRef.current?.focus();
+            }}
           />
+        )}
+        {unitsError && (
+          <div role="alert" className="units-error">
+            <StatusScreen
+              mood="thinking"
+              title="단원을 불러오지 못했어요"
+              description="인터넷 연결을 확인하고 다시 시도해 주세요."
+              compact
+              actions={
+                <Button
+                  label="다시 시도"
+                  variant="primary"
+                  size="lg"
+                  onClick={() => {
+                    setUnitsError(false);
+                    setReload((count) => count + 1);
+                  }}
+                />
+              }
+            />
+          </div>
         )}
         {!units && !unitsError && (
           <StatusScreen
@@ -278,66 +362,18 @@ export default function UnitSelection() {
             compact
           />
         )}
-        {units && searching && (
-          <section className="search-results" aria-label="검색 결과">
-            {shownMatches.length === 0 ? (
-              <p>
-                {searchGrade && matches.length
-                  ? `${searchGrade}에는 검색 결과가 없어요.`
-                  : "검색 결과가 없어요."}
-              </p>
-            ) : (
-              <p className="search-count">
-                검색 결과 {shownMatches.length}개
-                {searchGrade && ` · ${searchGrade}`}
-              </p>
-            )}
-            {searchGrade && (
-              <Button
-                label="모든 학년 결과 보기"
-                variant="ghost"
-                size="lg"
-                onClick={() => setSearchGrade(null)}
-              />
-            )}
-            {grades.map((item) => {
-              const group = shownMatches.filter(
-                ({ unit }) => unit.grade === item,
-              );
-              if (!group.length) return null;
-              return (
-                <section key={item} className="search-group" aria-label={item}>
-                  <h3>{item}</h3>
-                  {group.map(({ unit, concept }) => (
-                    <UnitRow
-                      key={unit.id}
-                      unit={unit}
-                      actions={actions}
-                      foundConcept={concept}
-                    />
-                  ))}
-                </section>
-              );
-            })}
-          </section>
+        {units && searching && shownMatches.length > 0 && (
+          <LearningMap
+            key="search"
+            units={units}
+            grade={grade}
+            search={shownMatches}
+            quotaLimit={quotaLimit}
+            {...actions}
+          />
         )}
         {units && !searching && resume && (
-          <section className="resume-band" aria-label="이어서 풀기">
-            <p>
-              <span className="resume-key">풀던 단원:</span>{" "}
-              <strong>
-                {resume.grade} {resume.number}. {resume.name}
-              </strong>
-            </p>
-            <Button
-              label="이어서 풀기"
-              icon={<ArrowIcon />}
-              variant="primary"
-              size="lg"
-              width="100%"
-              href={`/diagnoses/${resume.in_progress_diagnosis_id}`}
-            />
-          </section>
+          <ResumeBand unit={resume} grade={grade} />
         )}
         {units && !searching && (
           <Summary
@@ -347,37 +383,59 @@ export default function UnitSelection() {
             quotaError={quotaError}
           />
         )}
-        {grades.map((item) => (
-          <div
-            key={item}
-            id={`grade-panel-${item}`}
-            role="tabpanel"
-            aria-labelledby={`grade-tab-${item}`}
-            hidden={searching || item !== grade}
-          >
-            {units && !searching && item === grade && (
-              <LearningMap
-                key={item}
-                units={units.filter((unit) => unit.grade === item)}
-                grade={item}
-                {...actions}
-              />
-            )}
-          </div>
-        ))}
+        {!searching &&
+          grades.map((item) => (
+            <div
+              key={item}
+              id={`grade-panel-${item}`}
+              role="tabpanel"
+              aria-labelledby={`grade-tab-${item}`}
+              hidden={item !== grade}
+            >
+              {units && item === grade && (
+                <LearningMap
+                  key={item}
+                  units={units.filter((unit) => unit.grade === item)}
+                  grade={item}
+                  firstVisit={firstVisit}
+                  quotaLimit={quotaLimit}
+                  {...actions}
+                />
+              )}
+            </div>
+          ))}
         <Dialog
-          isOpen={pendingStart !== null}
+          isOpen={confirm !== null}
           onOpenChange={(open) => {
-            if (!open) setPendingStart(null);
+            if (!open) setConfirm(null);
           }}
           purpose="info"
           width={520}
         >
           <Layout
-            header={<DialogHeader title={`오늘 ${quotaName}를 다 썼어요`} />}
+            header={
+              <DialogHeader
+                title={
+                  confirm?.askRestart
+                    ? "처음부터 다시 풀까요?"
+                    : `오늘 ${quotaName}를 다 썼어요`
+                }
+              />
+            }
             content={
               <LayoutContent>
-                <p>{quotaMessage(quota?.limit ?? 3)}</p>
+                {confirm?.askRestart ? (
+                  <VStack gap={2}>
+                    <p>
+                      지금 풀던 진단은 중단돼요. 기본 문제(1단계)를 제출하기
+                      전이면 결과가 남지 않고, 심화 문제(2단계)를 풀던 중이면
+                      답한 문제까지로 리포트를 만들어요.
+                    </p>
+                    {quotaOut && <p>{quotaMessage(quota?.limit ?? 3)}</p>}
+                  </VStack>
+                ) : (
+                  <p>{quotaMessage(quota?.limit ?? 3)}</p>
+                )}
               </LayoutContent>
             }
             footer={
@@ -386,15 +444,17 @@ export default function UnitSelection() {
                   <Button
                     label="취소"
                     variant="secondary"
-                    onClick={() => setPendingStart(null)}
+                    onClick={() => setConfirm(null)}
                   />
                   <Button
-                    label="그래도 풀어 두기"
+                    label={
+                      confirm?.askRestart ? "새로 시작하기" : "그래도 풀어 두기"
+                    }
                     variant="primary"
                     onClick={() => {
-                      if (pendingStart) {
-                        const next = pendingStart;
-                        setPendingStart(null);
+                      if (confirm) {
+                        const next = confirm;
+                        setConfirm(null);
                         void start(next.unit, next.restart);
                       }
                     }}

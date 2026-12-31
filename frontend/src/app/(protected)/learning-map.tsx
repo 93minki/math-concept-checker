@@ -2,7 +2,6 @@
 import { Badge } from "@astryxdesign/core/Badge";
 import { BottomSheet } from "@astryxdesign/core/BottomSheet";
 import { Button } from "@astryxdesign/core/Button";
-import { MoreMenu } from "@astryxdesign/core/MoreMenu";
 import {
   useEffect,
   useId,
@@ -20,8 +19,10 @@ import {
   gradeProgress,
   progressLabels,
   unitProgress,
+  grades,
   type DiagnosedStage,
   type Progress,
+  type UnitMatch,
 } from "@/lib/unit-progress";
 import "./learning-map.css";
 
@@ -31,10 +32,25 @@ export type UnitActions = {
   starting: StartState;
   /** The unit whose last start failed (its error sits above its button). */
   startError: number | null;
-  start: (unit: Unit, restart?: boolean) => void;
+  start: (unit: Unit) => void;
+  /** "처음부터 다시 풀기": asks first, then starts with `restart: true`. */
+  restart: (unit: Unit) => void;
+  /** Called when a unit is opened, so a stale start error can go (F14). */
+  onSelect?: (unit: Unit) => void;
+  /** Today's 개념 체크 are used up (F-14): starting only saves work. */
+  quotaOut?: boolean;
   conflictNode: (unit: Unit) => ReactNode;
 };
-export type MapProps = UnitActions & { units: Unit[]; grade: string };
+export type MapProps = UnitActions & {
+  units: Unit[];
+  grade: string;
+  /** No diagnosis at all yet: the desktop panel explains how to pick (F8). */
+  firstVisit?: boolean;
+  /** Daily 개념 체크 limit for the first-visit guide; null when unlimited. */
+  quotaLimit?: number | null;
+  /** Search results (across grades) in place of the path (F3). */
+  search?: UnitMatch[];
+};
 
 const badges: Partial<
   Record<Progress, "success" | "warning" | "error" | "info" | "neutral">
@@ -122,8 +138,47 @@ const stageKeys: { stage: DiagnosedStage; label: string }[] = [
   { stage: "done_unknown", label: progressLabels.done_unknown },
 ];
 /**
+ * Today's 개념 체크 (F-14): a small badge, warning colour at 1 or less, and
+ * what one check is (F9). Hidden for exempt accounts.
+ */
+export function QuotaBadge({
+  quota,
+  quotaError = false,
+}: {
+  quota?: Quota | null;
+  quotaError?: boolean;
+}) {
+  if (quotaError)
+    return (
+      <p className="quota-error">
+        남은 {quotaName} 수를 불러오지 못했어요. 새로고침해 주세요.
+      </p>
+    );
+  if (!quota || quota.unlimited || quota.remaining === null) return null;
+  const remaining = quota.remaining;
+  return (
+    <span className="quota">
+      <span
+        className="quota-badge"
+        data-low={remaining <= 1 ? "true" : undefined}
+      >
+        오늘 남은 {quotaName} {remaining}/{quota.limit}
+      </span>
+      {remaining <= 1 && (
+        <span className="quota-hint">
+          {remaining === 0
+            ? "오늘은 풀어 두기만 돼요 · 내일 0시부터 제출할 수 있어요"
+            : "1단계를 제출할 때 1번 써요"}
+        </span>
+      )}
+    </span>
+  );
+}
+
+/**
  * Progress for one grade (plan #56 decision 1): diagnosed units counted once,
- * a bar split by stage colour, the count per stage, and the quota badge.
+ * a bar split by stage colour, the count per stage (empty stages dimmed,
+ * F10), and the quota badge. On phones it stays short (F6).
  */
 export function Summary({
   units,
@@ -140,26 +195,13 @@ export function Summary({
   const shownKeys = stageKeys.filter(
     ({ stage }) => stage !== "done_unknown" || counts.done_unknown > 0,
   );
-  const remaining = quota && !quota.unlimited ? quota.remaining : null;
   return (
     <section className="home-summary" aria-label={`${grade} 진도`}>
       <div className="summary-head">
         <p className="summary-title">
           <strong>{grade}</strong> · {total}단원 중 {diagnosed}개 진단
         </p>
-        {quota && !quota.unlimited && remaining !== null && (
-          <p
-            className="quota-badge"
-            data-low={remaining <= 1 ? "true" : undefined}
-          >
-            오늘 남은 {quotaName} {remaining}/{quota.limit}
-          </p>
-        )}
-        {quotaError && (
-          <p className="quota-error">
-            남은 {quotaName} 수를 불러오지 못했어요. 새로고침해 주세요.
-          </p>
-        )}
+        <QuotaBadge quota={quota} quotaError={quotaError} />
       </div>
       <div
         className="stage-bar"
@@ -178,13 +220,44 @@ export function Summary({
       {diagnosed > 0 && (
         <ul className="stage-key" aria-hidden="true">
           {shownKeys.map(({ stage, label }) => (
-            <li key={stage}>
+            <li
+              key={stage}
+              data-zero={counts[stage] === 0 ? "true" : undefined}
+            >
               <i data-stage={stage} />
               {label} {counts[stage]}
             </li>
           ))}
         </ul>
       )}
+    </section>
+  );
+}
+
+/**
+ * "풀던 단원" + 이어서 풀기: always on phones (decision 5); on desktop only
+ * when the unit is in another grade than the one shown (F16).
+ */
+export function ResumeBand({ unit, grade }: { unit: Unit; grade: string }) {
+  return (
+    <section
+      className="resume-band"
+      aria-label="이어서 풀기"
+      data-other-grade={unit.grade !== grade ? "true" : undefined}
+    >
+      <p>
+        <span className="resume-key">풀던 단원:</span>{" "}
+        <strong>
+          {unit.grade} {unit.number}. {unit.name}
+        </strong>
+      </p>
+      <Button
+        label="이어서 풀기"
+        icon={<ArrowIcon />}
+        variant="primary"
+        size="lg"
+        href={`/diagnoses/${unit.in_progress_diagnosis_id}`}
+      />
     </section>
   );
 }
@@ -238,21 +311,16 @@ function StateBadge({ state }: { state: Progress }) {
 
 /**
  * One unit's details: name and stage, then the actions right under them
- * (F3), then the concepts. Used by the desktop panel, the phone sheet and
- * the search results (`compact`).
+ * (F3), then the concepts. Used by the desktop panel and the phone sheet.
  */
 export function Details({
   unit,
   actions,
-  compact = false,
   headingRef,
-  foundConcept,
 }: {
   unit: Unit;
   actions: UnitActions;
-  compact?: boolean;
   headingRef?: RefObject<HTMLHeadingElement | null>;
-  foundConcept?: string | null;
 }) {
   const state = unitProgress(unit);
   const resume = unit.in_progress_diagnosis_id;
@@ -260,6 +328,8 @@ export function Details({
   const busy = actions.starting !== null;
   const pressed =
     actions.starting?.unitId === unit.id && !actions.starting.restart;
+  const restarting =
+    actions.starting?.unitId === unit.id && actions.starting.restart;
   const failed = actions.startError === unit.id;
   const errorRef = useRef<HTMLParagraphElement>(null);
   useEffect(() => {
@@ -275,39 +345,51 @@ export function Details({
         : result
           ? "다시 진단하기"
           : "진단 시작하기";
-  const Heading = compact ? "h4" : "h3";
+  // A student whose last result was low sees that result first, as heavy as
+  // the main button (F10); the main button keeps its name.
+  const resultFirst = !!result && (state === "basic" || state === "not_yet");
+  const lastStage = resume && result ? (result.unit_stage ?? "완료") : null;
+  const main = (
+    <Button
+      key="main"
+      label={label}
+      icon={<ArrowIcon />}
+      variant="primary"
+      size="lg"
+      width="100%"
+      isLoading={pressed}
+      isDisabled={!resume && (busy || unavailable)}
+      {...(resume
+        ? { href: `/diagnoses/${resume}` }
+        : { onClick: () => actions.start(unit) })}
+    />
+  );
+  const resultButton = result && (
+    <Button
+      key="result"
+      label="결과 보기"
+      icon={<ResultIcon />}
+      variant={resultFirst ? "primary" : "secondary"}
+      size="lg"
+      width="100%"
+      href={`/diagnoses/${result.diagnosis_id}`}
+    />
+  );
   return (
     <>
-      <div className="detail-head">
-        {!compact && (
-          <span className="concept-icon" aria-hidden="true">
-            <svg
-              viewBox="0 0 40 40"
-              width="40"
-              height="40"
-              fill="none"
-              stroke="currentColor"
-              strokeWidth="2.5"
-              strokeLinecap="round"
-            >
-              <path d="M5 10h10M10 5v10M25 10h10M5 29h10M10 24h.01M10 34h.01M26 25l8 8m0-8-8 8" />
-            </svg>
-          </span>
+      <div className="learning-info">
+        <h3 tabIndex={-1} ref={headingRef}>
+          {unit.number}. {unit.name}
+        </h3>
+        <p>{unit.publisher} 기준</p>
+        {unit.status === "partial" && <p>이 단원은 일부 내용만 진단해요</p>}
+        <StateBadge state={state} />
+        {lastStage && <p className="last-result">지난 결과: {lastStage}</p>}
+        {unavailable && (
+          <p className="unavailable-note" role="status">
+            아직 문제를 준비하고 있어요
+          </p>
         )}
-        <div className="learning-info">
-          <Heading
-            tabIndex={compact ? undefined : -1}
-            ref={compact ? undefined : headingRef}
-          >
-            {unit.number}. {unit.name}
-          </Heading>
-          <p>{unit.publisher} 기준</p>
-          {unit.status === "partial" && <p>이 단원은 일부 내용만 진단해요</p>}
-          {foundConcept && (
-            <p className="found-concept">개념 “{foundConcept}”에서 찾았어요</p>
-          )}
-          <StateBadge state={state} />
-        </div>
       </div>
       {failed && (
         <p className="start-error" role="alert" tabIndex={-1} ref={errorRef}>
@@ -315,72 +397,99 @@ export function Details({
           <span>진단을 시작하지 못했어요. 다시 시도해 주세요.</span>
         </p>
       )}
-      <div className="learning-actions" data-more={resume ? "true" : undefined}>
-        <Button
-          label={label}
-          icon={<ArrowIcon />}
-          variant="primary"
-          size="lg"
-          width="100%"
-          isLoading={pressed}
-          isDisabled={!resume && (busy || unavailable)}
-          {...(resume
-            ? { href: `/diagnoses/${resume}` }
-            : { onClick: () => actions.start(unit) })}
-        />
-        {resume && (
-          <MoreMenu
-            label={`${unit.name} 더보기`}
-            items={[
-              {
-                label: "새로 시작하기",
-                onClick: () => actions.start(unit),
-                isDisabled: busy,
-              },
-            ]}
-            variant="secondary"
-            size="lg"
-          />
-        )}
-        {result && (
-          <Button
-            label="결과 보기"
-            icon={<ResultIcon />}
-            variant="secondary"
-            size="lg"
-            width="100%"
-            href={`/diagnoses/${result.diagnosis_id}`}
-          />
-        )}
+      {actions.quotaOut && !resume && !unavailable && (
+        <p className="quota-out-note">
+          오늘은 풀어 두기만 돼요 · 내일 0시부터 제출할 수 있어요
+        </p>
+      )}
+      <div className="learning-actions">
+        {resultFirst ? [resultButton, main] : [main, resultButton]}
       </div>
+      {resume && (
+        <button
+          type="button"
+          className="restart-link"
+          disabled={busy}
+          aria-busy={restarting || undefined}
+          onClick={() => actions.restart(unit)}
+        >
+          {restarting ? "시작하는 중…" : "처음부터 다시 풀기"}
+        </button>
+      )}
       {actions.conflictNode(unit)}
-      {!compact && <ConceptList concepts={unit.concepts} />}
+      <ConceptList concepts={unit.concepts} />
     </>
   );
 }
 
-/** A search result row: the same details without the tile and concepts. */
-export function UnitRow({
-  unit,
-  actions,
-  foundConcept,
+/** The small stage point used by the path and the search rows. */
+function StatePoint({ unit }: { unit: Unit }) {
+  return (
+    <span className="path-dot" aria-hidden="true">
+      <DotMark state={unitProgress(unit)} number={unit.number} />
+    </span>
+  );
+}
+
+/**
+ * Search results (F3): each row is one button with the path's stage point;
+ * it opens the same details as the path. No start buttons in the list.
+ */
+function SearchList({
+  matches,
+  selectedId,
+  onSelect,
+  nodeRefs,
 }: {
-  unit: Unit;
-  actions: UnitActions;
-  foundConcept: string | null;
+  matches: UnitMatch[];
+  selectedId: number | null;
+  onSelect: (unit: Unit, node: HTMLButtonElement) => void;
+  nodeRefs: RefObject<Map<number, HTMLButtonElement>>;
 }) {
   return (
-    <article
-      className="learning-row search-row"
-      data-state={unitProgress(unit)}
-    >
-      <Details
-        unit={unit}
-        actions={actions}
-        compact
-        foundConcept={foundConcept}
-      />
-    </article>
+    <section className="search-results" aria-label="검색 결과">
+      {grades.map((grade) => {
+        const group = matches.filter(({ unit }) => unit.grade === grade);
+        if (!group.length) return null;
+        return (
+          <section key={grade} className="search-group" aria-label={grade}>
+            <h3>{grade}</h3>
+            <ul>
+              {group.map(({ unit, concept }) => {
+                const state = unitProgress(unit);
+                return (
+                  <li key={unit.id}>
+                    <button
+                      ref={(node) => {
+                        if (node) nodeRefs.current.set(unit.id, node);
+                        else nodeRefs.current.delete(unit.id);
+                      }}
+                      type="button"
+                      className="search-node"
+                      data-state={state}
+                      aria-current={selectedId === unit.id ? "true" : undefined}
+                      aria-disabled={state === "unavailable" || undefined}
+                      onClick={(event) => onSelect(unit, event.currentTarget)}
+                    >
+                      <StatePoint unit={unit} />
+                      <span className="search-text">
+                        <span className="search-name">
+                          {unit.number}. {unit.name}
+                        </span>
+                        <span className="search-meta">
+                          {progressLabels[state]}
+                          {concept && ` · 개념 “${concept}”에서 찾았어요`}
+                        </span>
+                      </span>
+                    </button>
+                  </li>
+                );
+              })}
+            </ul>
+          </section>
+        );
+      })}
+    </section>
   );
 }
 
@@ -439,9 +548,13 @@ function PathPlot({
   }, [selectedId]);
   return (
     <section className="path-card" aria-labelledby={`${id}-title`}>
-      <h2 className="path-title" id={`${id}-title`}>
+      {/* The grade is in the tabs and the summary; the heading stays for
+          screen readers only (F6, F19). */}
+      <h2 className="path-title visually-hidden" id={`${id}-title`}>
         {grade} 단원
       </h2>
+      {/* The path is a picture, not an order (F12). */}
+      <p className="path-hint">아무 단원부터 해도 돼요</p>
       <div className="path-plot" ref={plotRef}>
         <svg aria-hidden="true" focusable="false">
           <defs>
@@ -494,17 +607,22 @@ function PathPlot({
                   aria-label={`${unit.number}. ${unit.name}, ${progressLabels[state]}`}
                   aria-current={selectedId === unit.id ? "true" : undefined}
                   aria-controls={phone ? undefined : "unit-details"}
-                  disabled={state === "unavailable"}
+                  // Focusable and readable; opening it says it is not
+                  // ready yet (F18).
+                  aria-disabled={state === "unavailable" || undefined}
                   onClick={(event) => onSelect(unit, event.currentTarget)}
                 >
-                  <span className="path-dot" aria-hidden="true">
-                    <DotMark state={state} number={unit.number} />
-                  </span>
+                  <StatePoint unit={unit} />
                   <span className="path-text" aria-hidden="true">
                     <span className="path-name">
                       {unit.number}. {unit.name}
                     </span>
-                    <span className="path-state">{progressLabels[state]}</span>
+                    <span className="path-state">
+                      {/* A small copy of the point beside the words, so a
+                          far dot and its name still read together (F20). */}
+                      <i className="path-mini" data-state={state} />
+                      {progressLabels[state]}
+                    </span>
                   </span>
                 </button>
               </li>
@@ -565,19 +683,56 @@ export function UnitSheet({
   );
 }
 
+/** The desktop panel before a unit is chosen (F8 on a first visit). */
+function Placeholder({
+  firstVisit,
+  quotaLimit,
+  searching,
+}: {
+  firstVisit: boolean;
+  quotaLimit: number | null;
+  searching: boolean;
+}) {
+  if (!firstVisit || searching)
+    return (
+      <p className="path-placeholder">
+        {searching
+          ? "결과를 누르면 내용이 여기에 보여요"
+          : "단원을 누르면 내용이 여기에 보여요"}
+      </p>
+    );
+  return (
+    <section className="path-guide" aria-label="단원 고르는 법">
+      <h3>어떤 단원부터 할까요?</h3>
+      <ul>
+        <li>학교에서 지금 배우는 단원이나 헷갈리는 단원을 골라요.</li>
+        <li>
+          1단계 기본 문제를 풀고, 통과한 개념만 2단계 심화 문제로 한 번 더
+          확인해요.
+        </li>
+        {quotaLimit !== null && (
+          <li>
+            {quotaName}(1단계 채점)는 하루 {quotaLimit}번까지 받을 수 있어요.
+          </li>
+        )}
+      </ul>
+    </section>
+  );
+}
+
 export default function LearningMap(props: MapProps) {
   const phone = useIsPhone();
-  // Desktop opens on the unit being solved (decision 5); phones start with
-  // the sheet closed. The map mounts in the browser after the units load.
+  // Desktop opens on the unit being solved when its grade is shown (decision
+  // 5); phones start with the sheet closed. The map mounts in the browser
+  // after the units load.
   const [selectedId, setSelectedId] = useState<number | null>(() =>
-    isPhoneNow()
+    isPhoneNow() || props.search
       ? null
       : (props.units.find((unit) => unit.in_progress_diagnosis_id)?.id ?? null),
   );
   const nodeRefs = useRef(new Map<number, HTMLButtonElement>());
   const headingRef = useRef<HTMLHeadingElement>(null);
   const returnRef = useRef<HTMLElement | null>(null);
-  const panelRef = useRef<HTMLElement>(null);
   const [focusPanel, setFocusPanel] = useState(0);
   const selected = props.units.find((unit) => unit.id === selectedId);
   useEffect(() => {
@@ -591,6 +746,7 @@ export default function LearningMap(props: MapProps) {
   }, [focusPanel]);
   function select(unit: Unit, node: HTMLButtonElement) {
     returnRef.current = node;
+    if (unit.id !== selectedId) props.onSelect?.(unit);
     setSelectedId(unit.id);
     setFocusPanel((count) => count + 1);
   }
@@ -606,28 +762,32 @@ export default function LearningMap(props: MapProps) {
     <div
       className="path-layout"
       onKeyDown={(event) => {
-        // Desktop panel: Escape closes it unless a menu (MoreMenu uses the
-        // native popover, which handles Escape without preventDefault) is
-        // open. The phone sheet handles its own Escape.
+        // Desktop panel: Escape closes it and returns to the unit. The phone
+        // sheet handles its own Escape.
         if (phone || event.key !== "Escape" || event.defaultPrevented) return;
-        const menuOpen =
-          panelRef.current?.querySelector('[aria-expanded="true"]') ??
-          (event.target instanceof Element &&
-            event.target.closest('[role="menu"]'));
-        if (!menuOpen && selected) {
+        if (selected) {
           event.stopPropagation();
           close();
         }
       }}
     >
-      <PathPlot
-        units={props.units}
-        grade={props.grade}
-        selectedId={selectedId}
-        onSelect={select}
-        nodeRefs={nodeRefs}
-        phone={phone}
-      />
+      {props.search ? (
+        <SearchList
+          matches={props.search}
+          selectedId={selectedId}
+          onSelect={select}
+          nodeRefs={nodeRefs}
+        />
+      ) : (
+        <PathPlot
+          units={props.units}
+          grade={props.grade}
+          selectedId={selectedId}
+          onSelect={select}
+          nodeRefs={nodeRefs}
+          phone={phone}
+        />
+      )}
       {phone ? (
         <UnitSheet
           unit={selected ?? null}
@@ -640,13 +800,14 @@ export default function LearningMap(props: MapProps) {
         <section
           id="unit-details"
           aria-label="단원 내용"
-          ref={panelRef}
           className={`path-panel${selected ? " is-open" : ""}`}
         >
           {details || (
-            <p className="path-placeholder">
-              단원을 누르면 내용이 여기에 보여요
-            </p>
+            <Placeholder
+              firstVisit={!!props.firstVisit}
+              quotaLimit={props.quotaLimit ?? null}
+              searching={!!props.search}
+            />
           )}
         </section>
       )}
