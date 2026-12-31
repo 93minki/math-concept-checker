@@ -376,6 +376,35 @@ test("테마 선택은 새로고침 뒤에도 유지된다", async ({ page }) =>
   ).toHaveCSS("color-scheme", selected!);
 });
 
+for (const scheme of ["light", "dark"] as const) {
+  test(`랜딩 테마 버튼은 첫 클릭에 기기 테마(${scheme})의 반대로 바꾼다`, async ({
+    page,
+  }) => {
+    // Re-critique F11: light ↔ dark only, from the theme on screen.
+    await page.emulateMedia({ colorScheme: scheme });
+    await page.goto("/");
+    const other = scheme === "light" ? "dark" : "light";
+    const button = page.getByRole("button", {
+      name: other === "dark" ? "다크 모드로 바꾸기" : "라이트 모드로 바꾸기",
+    });
+    await expect(button).toBeEnabled();
+    // Nothing stored yet: the device decides what is on screen.
+    await expect(page.locator("html")).not.toHaveAttribute("data-theme", /./);
+    await button.click();
+    await expect(page.locator("html")).toHaveAttribute("data-theme", other);
+    await expect(page.locator("html")).toHaveCSS("color-scheme", other);
+    await page
+      .getByRole("button", {
+        name: scheme === "dark" ? "다크 모드로 바꾸기" : "라이트 모드로 바꾸기",
+      })
+      .click();
+    await expect(page.locator("html")).toHaveAttribute("data-theme", scheme);
+    await expect(
+      page.getByRole("button", { name: "시스템 설정 따르기" }),
+    ).toHaveCount(0);
+  });
+}
+
 for (const route of ["/", "/login", "/signup"]) {
   test(`${route}에서 외부 Google 글꼴을 요청하지 않는다`, async ({ page }) => {
     const requests: string[] = [];

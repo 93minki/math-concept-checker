@@ -1,6 +1,10 @@
 "use client";
 import { useSyncExternalStore } from "react";
 import { IconButton } from "@astryxdesign/core/IconButton";
+import {
+  ToggleButton,
+  ToggleButtonGroup,
+} from "@astryxdesign/core/ToggleButton";
 
 // A valid cookie is shared with the server; localStorage supports older visits.
 export type ThemeChoice = "light" | "dark";
@@ -33,8 +37,39 @@ export function migrateThemeCookie() {
   const stored = storedTheme();
   if (stored) writeThemeCookie(stored);
 }
-function currentTheme(): ThemeChoice | "system" {
+function systemDark() {
+  return (
+    typeof window.matchMedia === "function" &&
+    window.matchMedia("(prefers-color-scheme: dark)").matches
+  );
+}
+/** The theme on screen now: the stored choice, else the device's. */
+function shownTheme(): ThemeChoice {
+  return storedTheme() ?? (systemDark() ? "dark" : "light");
+}
+/** The stored choice, or "system" when the device decides. */
+export function themeSetting(): ThemeChoice | "system" {
   return storedTheme() ?? "system";
+}
+/**
+ * Store a choice (cookie for the server's first render, localStorage for
+ * older visits) or, for "system", clear both and follow the device.
+ */
+export function setThemeSetting(next: ThemeChoice | "system") {
+  if (next === "system") {
+    clearThemeCookie();
+    delete document.documentElement.dataset.theme;
+  } else {
+    writeThemeCookie(next);
+    document.documentElement.dataset.theme = next;
+  }
+  try {
+    if (next === "system") localStorage.removeItem("theme");
+    else localStorage.setItem("theme", next);
+  } catch {
+    /* Keep the current screen choice. */
+  }
+  window.dispatchEvent(new Event("theme-change"));
 }
 export function subscribeTheme(notify: () => void) {
   const media =
@@ -61,46 +96,31 @@ export function subscribeTheme(notify: () => void) {
     window.removeEventListener("storage", onStorage);
   };
 }
+/**
+ * Header theme button (re-critique F11, user 2026-12-31): switches between
+ * light and dark from the theme on screen, so every press changes it. The
+ * label names what it switches to. Following the device is on /account.
+ */
 export default function ThemeButton() {
-  const theme = useSyncExternalStore(
-    subscribeTheme,
-    currentTheme,
-    () => "unknown",
-  );
-  const next =
-    theme === "light" ? "dark" : theme === "dark" ? "system" : "light";
-  const labels = {
-    light: "라이트 모드로 바꾸기",
-    dark: "다크 모드로 바꾸기",
-    system: "시스템 설정 따르기",
-  };
+  const theme = useSyncExternalStore(subscribeTheme, shownTheme, () => null);
+  const next = theme === "dark" ? "light" : "dark";
   // Astryx uses aria-disabled, but before hydration the native button also
   // needs to reject activation without a JavaScript handler.
-  const nativeButtonState = { disabled: theme === "unknown" };
-  function toggle() {
-    if (next === "system") {
-      clearThemeCookie();
-      delete document.documentElement.dataset.theme;
-    } else {
-      writeThemeCookie(next);
-      document.documentElement.dataset.theme = next;
-    }
-    try {
-      if (next === "system") localStorage.removeItem("theme");
-      else localStorage.setItem("theme", next);
-    } catch {
-      /* Keep the current screen choice. */
-    }
-    window.dispatchEvent(new Event("theme-change"));
-  }
+  const nativeButtonState = { disabled: theme === null };
   return (
     <IconButton
       {...nativeButtonState}
-      label={theme === "unknown" ? "테마 바꾸기" : labels[next]}
+      label={
+        theme === null
+          ? "테마 바꾸기"
+          : next === "dark"
+            ? "다크 모드로 바꾸기"
+            : "라이트 모드로 바꾸기"
+      }
       variant="ghost"
       size="lg"
-      isDisabled={theme === "unknown"}
-      onClick={toggle}
+      isDisabled={theme === null}
+      onClick={() => setThemeSetting(next)}
       icon={
         <svg
           aria-hidden="true"
@@ -113,23 +133,50 @@ export default function ThemeButton() {
           strokeLinecap="round"
           strokeLinejoin="round"
         >
-          {next === "light" && (
+          {next === "light" ? (
             <>
               <circle cx="12" cy="12" r="4" />
               <path d="M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1.4 1.4m11.2 11.2L19 19M19 5l-1.4 1.4M6.4 17.6 5 19" />
             </>
-          )}
-          {next === "dark" && (
+          ) : (
             <path d="M20 14a8 8 0 0 1-10-10 8 8 0 1 0 10 10Z" />
-          )}
-          {next === "system" && (
-            <>
-              <rect x="3" y="4" width="18" height="13" rx="2" />
-              <path d="M12 17v3m-4 0h8" />
-            </>
           )}
         </svg>
       }
     />
+  );
+}
+
+const settings = [
+  { value: "system", label: "시스템 설정 따르기" },
+  { value: "light", label: "라이트" },
+  { value: "dark", label: "다크" },
+] as const;
+/**
+ * /account "화면 테마": the stored choice, including following the device
+ * (the header button only switches light ↔ dark, F11).
+ */
+export function ThemeSettingControl() {
+  const setting = useSyncExternalStore(
+    subscribeTheme,
+    themeSetting,
+    () => null,
+  );
+  return (
+    <ToggleButtonGroup
+      label="화면 테마"
+      type="single"
+      value={setting}
+      isDisabled={setting === null}
+      onChange={(value) => {
+        const next = settings.find((item) => item.value === value)?.value;
+        if (next) setThemeSetting(next);
+      }}
+      size="lg"
+    >
+      {settings.map((item) => (
+        <ToggleButton key={item.value} value={item.value} label={item.label} />
+      ))}
+    </ToggleButtonGroup>
   );
 }

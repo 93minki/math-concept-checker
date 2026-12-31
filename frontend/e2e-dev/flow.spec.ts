@@ -29,16 +29,15 @@ async function start(page: Page) {
   await noHorizontalOverflow(page);
   await expect(card.locator(".learning-state")).toBeVisible();
   await expect(
-    card.locator(".learning-actions > .astryx-button"),
+    // The main action (or a low result's "결과 보기") leads the actions.
+    card.locator(".learning-actions > .astryx-button").first(),
   ).toBeVisible();
   if (await card.getByRole("link", { name: "이어서 풀기" }).isVisible()) {
-    const more = card.getByRole("button", { name: `${unitName} 더보기` });
-    await more.click();
-    await expect(more).toHaveAttribute("aria-expanded", "true");
-    await page.keyboard.press("Escape");
-    await expect(more).toHaveAttribute("aria-expanded", "false");
-    await more.click();
-    await page.getByRole("menuitem", { name: "새로 시작하기" }).click();
+    // "처음부터 다시 풀기" asks once in a dialog (re-critique F2, F23).
+    await card.getByRole("button", { name: "처음부터 다시 풀기" }).click();
+    const dialog = page.getByRole("dialog", { name: "처음부터 다시 풀까요?" });
+    await expect(dialog).toContainText("지금 풀던 진단은 중단돼요.");
+    await dialog.getByRole("button", { name: "새로 시작하기" }).click();
   } else {
     await card
       .getByRole("button", { name: /^(진단 시작하기|다시 진단하기)$/ })
@@ -46,9 +45,10 @@ async function start(page: Page) {
   }
   const response = await waiting;
   if (response.status() === 409) {
-    const dialog = page.getByRole("dialog", { name: "진행 중인 진단" });
-    await expect(dialog).toBeInViewport();
-    await dialog.getByRole("button", { name: "새로 시작하기" }).click();
+    // A region inside the unit details, not a dialog (plan #56 F21).
+    const conflict = page.getByRole("region", { name: "진행 중인 진단" });
+    await expect(conflict).toBeInViewport();
+    await conflict.getByRole("button", { name: "새로 시작하기" }).click();
   } else expect(response.status()).toBe(201);
   await expect(page).toHaveURL(/\/diagnoses\/[0-9a-f-]+$/);
   await expect(page.locator(".question")).toBeVisible();

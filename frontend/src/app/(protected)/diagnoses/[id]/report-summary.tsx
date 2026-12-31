@@ -10,6 +10,7 @@ import { Text } from "@astryxdesign/core/Text";
 import { VStack } from "@astryxdesign/core/VStack";
 import { MathText } from "@/components/math-text";
 import type { Report } from "@/lib/diagnosis-api";
+import { stageNames } from "@/lib/stage-names";
 import type { ReactNode } from "react";
 
 type StagePresentation = {
@@ -28,11 +29,11 @@ function stagePresentation(
       value: 0,
       variant: "neutral",
     };
-  if (stage === "깊이 이해")
-    return { label: stage, value: 3, variant: "success" };
-  if (stage === "기본 이해")
-    return { label: stage, value: 2, variant: "warning" };
-  return { label: "아직 이해 못 함", value: 1, variant: "error" };
+  if (stage === stageNames.deep)
+    return { label: stageNames.deep, value: 3, variant: "success" };
+  if (stage === stageNames.basic)
+    return { label: stageNames.basic, value: 2, variant: "warning" };
+  return { label: stageNames.notYet, value: 1, variant: "error" };
 }
 
 /** Section names shared by the report and the landing preview. */
@@ -139,10 +140,10 @@ export default function ReportSummary({
   }
 
   const descriptions: Record<string, string> = {
-    "깊이 이해": "이 단원의 개념을 대부분 깊이 이해하고 있어요.",
-    "기본 이해":
+    [stageNames.deep]: "이 단원의 개념을 대부분 깊이 이해하고 있어요.",
+    [stageNames.basic]:
       "이 단원의 기본 개념은 이해하고 있어요. 아래에서 더 확인할 개념을 살펴보세요.",
-    "아직 이해 못 함":
+    [stageNames.notYet]:
       "이 단원에서 다시 확인할 개념이 있어요. 아래 개념별 결과부터 살펴보세요.",
   };
   return (

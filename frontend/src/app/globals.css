@@ -196,7 +196,11 @@ h4:not(.astryx-heading) {
   padding-block: 0.4em;
 }
 
-:focus-visible:not([data-astryx-pressable]):not(.astryx-checkbox-input input) {
+/* Astryx text inputs draw their own focus ring on the field box; a second
+   outline on the inner input made two rings (re-critique F24). */
+:focus-visible:not([data-astryx-pressable]):not(
+    .astryx-checkbox-input input
+  ):not(.astryx-text-input input) {
   outline: 3px solid var(--color-accent);
   outline-offset: 2px;
 }
@@ -207,14 +211,9 @@ h4:not(.astryx-heading) {
   width: min(100%, 45rem);
   margin: 40px auto 0;
 }
-.unit-conflict {
-  padding: 12px;
-  border-radius: var(--radius-container);
-  background: var(--color-accent-muted);
-}
-@media (max-width: 599px) {
+@media (max-width: 899px) {
   .home-page {
-    margin-top: 28px;
+    margin-top: var(--spacing-5);
   }
 }
 
@@ -470,48 +469,6 @@ h4:not(.astryx-heading) {
   min-height: var(--size-element-lg);
 }
 
-.learning-row {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) 8rem auto;
-  align-items: center;
-  gap: var(--spacing-3);
-  padding-block: var(--spacing-3);
-  border-bottom: 1px solid var(--color-border);
-}
-.learning-info {
-  min-width: 0;
-}
-.learning-state {
-  white-space: nowrap;
-}
-.learning-state-plain {
-  color: var(--color-text-secondary);
-}
-.learning-actions {
-  display: grid;
-  grid-template-columns: 8.5rem var(--size-element-lg);
-  gap: var(--spacing-2);
-  align-items: center;
-}
-.learning-more {
-  min-width: var(--size-element-lg);
-}
-.learning-row > [role="dialog"] {
-  grid-column: 1 / -1;
-}
-@media (max-width: 599px) {
-  .learning-row {
-    grid-template-columns: minmax(0, 1fr) auto;
-  }
-  .learning-info {
-    grid-column: 1 / -1;
-  }
-  /* Phone: the button fits its label instead of a fixed wide column. */
-  .learning-actions {
-    grid-template-columns: auto var(--size-element-lg);
-  }
-}
-
 /* Mascot "개념이" (src/components/mascot.tsx). A static picture, so there is
    no motion to reduce. */
 .mascot {
@@ -540,7 +497,84 @@ h4:not(.astryx-heading) {
   }
 }
 
-/* Protected pages share a desktop sidebar and retain the compact header on phones. */
+/* Protected pages: a desktop sidebar (900px and up); below that a one-line
+   header (brand on the body's 16px line + theme) and a bottom tab bar with
+   text under each icon (plan #56 decision 2). */
+.protected-header,
+.phone-tabbar {
+  display: none;
+}
+@media (max-width: 899px) {
+  .protected-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    width: calc(100% + 32px);
+    min-height: 3.5rem;
+    /* Full-width rule; the body has a 16px gutter. */
+    margin-inline: -16px;
+    padding: 0 var(--spacing-2) 0 16px;
+    border-bottom: 1px solid var(--color-border);
+    background: var(--color-background-body);
+  }
+  .phone-brand {
+    display: flex;
+    align-items: center;
+    gap: var(--spacing-2);
+    min-height: var(--size-element-lg);
+    color: var(--color-text-primary);
+    font-size: 1.0625rem;
+  }
+  .phone-brand .brand-mark {
+    display: block;
+    flex: none;
+  }
+  .phone-tabbar {
+    position: fixed;
+    z-index: 20;
+    inset: auto 0 0;
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(0, 1fr));
+    padding: var(--spacing-1) var(--spacing-1)
+      calc(var(--spacing-1) + env(safe-area-inset-bottom));
+    border-top: 1px solid var(--color-border);
+    background: var(--color-background-card);
+  }
+  .phone-tabbar a {
+    display: grid;
+    justify-items: center;
+    align-content: center;
+    gap: 2px;
+    min-height: 3.5rem;
+    border-radius: var(--radius-element);
+    color: var(--color-text-secondary);
+    font-size: 0.75rem;
+    font-weight: 600;
+  }
+  .phone-tab-icon {
+    display: grid;
+    place-items: center;
+    width: 3.5rem;
+    height: 1.875rem;
+    border-radius: var(--radius-full);
+  }
+  .phone-tabbar a[aria-current="page"] {
+    color: var(--color-text-accent);
+    font-weight: 700;
+  }
+  .phone-tabbar a[aria-current="page"] .phone-tab-icon {
+    background: var(--color-accent-muted);
+  }
+  /* Room for the tab bar so it never covers the end of a page. */
+  .protected-content {
+    padding-bottom: calc(4.5rem + env(safe-area-inset-bottom));
+  }
+  /* Keyboard focus scrolled into view stops above the tab bar (re-critique
+     F1; the bar is about 4.1rem tall plus the safe area). */
+  html:has(.phone-tabbar) {
+    scroll-padding-bottom: calc(5rem + env(safe-area-inset-bottom));
+  }
+}
 .protected-layout {
   width: 100%;
   min-width: 0;
@@ -571,9 +605,6 @@ h4:not(.astryx-heading) {
     grid-template-columns: 12rem minmax(0, 1fr);
     align-items: start;
     gap: var(--spacing-6);
-  }
-  .protected-header {
-    display: none;
   }
   /* Sticky at top 0 with a full-height box: with top 16px the sidebar sat at
      y=0 while a page was loading (content shorter than the sidebar, so no
@@ -640,9 +671,9 @@ h4:not(.astryx-heading) {
 }
 
 /* Grade tabs on / (user 2026-11-14: "너무 빈약해보여"): a card-like bar,
-   tabs fill it equally; each tab stacks the grade over its progress
-   ("중1" / "0/8 정복"). TabList does not take a className, so the wrapper
-   carries it. */
+   tabs fill it equally. The per-grade "N/M" count left the tabs (plan #56
+   decision 5); the summary says it once. TabList does not take a className,
+   so the wrapper carries it. */
 .grade-tabs {
   padding: var(--spacing-1);
   border: 1px solid var(--color-border);
@@ -650,12 +681,10 @@ h4:not(.astryx-heading) {
   background: var(--color-background-card);
 }
 .grade-tabs .astryx-tab {
-  flex-direction: column;
   justify-content: center;
-  gap: var(--spacing-1);
   height: auto;
-  min-height: 4.25rem;
-  padding-block: var(--spacing-2);
+  min-height: var(--size-element-lg);
+  padding-block: var(--spacing-3);
   border-radius: var(--radius-element);
   font-size: 1.125rem;
   font-weight: 700;
@@ -668,11 +697,6 @@ h4:not(.astryx-heading) {
    rounded pill and stuck out past its corners (user 2026-11-14). */
 .grade-tabs .astryx-tab-indicator {
   display: none;
-}
-.grade-tab-count {
-  color: var(--color-text-secondary);
-  font-size: 0.8125rem;
-  font-weight: 500;
 }
 
 /* F-12·F-13 신고 화면 */

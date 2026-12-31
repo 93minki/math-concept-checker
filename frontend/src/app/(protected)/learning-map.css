@@ -1,334 +1,865 @@
-.learning-list-details {
-  display: contents;
+/* Learning map (plan #56). Tokens only (theme "concept"); stage colours are
+   the report's (diagnoses/[id]/stage-progress.css). The path follows
+   experiments/home-mockups/path2/path2-a1a2.html ("A1+A2 주안"). */
+.home-page {
+  --stage-deep: light-dark(
+    var(--color-data-categorical-green),
+    var(--color-data-shamrock-3)
+  );
+  --stage-basic: light-dark(
+    var(--color-data-orange-4),
+    var(--color-data-orange-3)
+  );
+  --stage-not-yet: light-dark(var(--color-data-red-4), var(--color-data-red-3));
+  --stage-track: light-dark(
+    color-mix(in srgb, var(--color-data-gray-1) 75%, var(--color-data-gray-2)),
+    color-mix(in srgb, var(--color-data-gray-5) 65%, var(--color-data-gray-4))
+  );
+  --stage-done: var(--color-text-secondary);
+  --neutral-edge: light-dark(
+    var(--color-border-emphasized),
+    color-mix(
+      in srgb,
+      var(--color-text-secondary) 75%,
+      var(--color-background-card)
+    )
+  );
+  --ease-out: cubic-bezier(0.16, 1, 0.3, 1);
 }
-.path-summary {
-  padding: var(--spacing-2);
+.home-page .unit-selection > h1 {
+  font-size: var(--text-heading-2-size);
+  font-weight: var(--text-heading-2-weight);
+  line-height: var(--text-heading-2-leading);
 }
-.summary-progress {
+
+/* First visit (decision 3): the one place on the map screen with 개념이. */
+.home-welcome {
   display: flex;
   align-items: center;
   gap: var(--spacing-4);
+  padding: var(--spacing-3) var(--spacing-5) var(--spacing-3) var(--spacing-3);
+  border-radius: var(--radius-container);
+  background: var(--color-accent-muted);
 }
-.summary-progress > :first-child {
-  flex: 1;
+.home-welcome .mascot {
+  flex: none;
+  width: 5.5rem;
+}
+.home-welcome p {
   min-width: 0;
+  color: var(--color-text-primary);
+  font-size: 1.0625rem;
+  font-weight: 600;
+  line-height: 1.5;
+  text-wrap: pretty;
 }
-.summary-progress > span {
-  white-space: nowrap;
+
+/* Resume band: phones always (decision 5); desktop opens the unit instead,
+   so there it is one line only when the unit is in another grade (F16). */
+.resume-band {
+  display: none;
+}
+@media (min-width: 900px) {
+  .resume-band[data-other-grade="true"] {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--spacing-2) var(--spacing-4);
+    padding: var(--spacing-2) var(--spacing-2) var(--spacing-2) var(--spacing-4);
+    border-radius: var(--radius-container);
+    background: var(--color-accent-muted);
+  }
+  .resume-band p {
+    min-width: 0;
+    color: var(--color-text-primary);
+  }
+}
+@media (max-width: 899px) {
+  .resume-band {
+    display: grid;
+    gap: var(--spacing-3);
+    padding: var(--spacing-3) var(--spacing-4) var(--spacing-4);
+    border-radius: var(--radius-container);
+    background: var(--color-accent-muted);
+  }
+  .resume-band p {
+    min-width: 0;
+    color: var(--color-text-primary);
+    font-size: 1.0625rem;
+  }
+  .resume-band > .astryx-button {
+    width: 100%;
+  }
+}
+.resume-key {
+  color: var(--color-text-accent);
+  font-weight: 700;
+}
+
+/* Summary: the count once, a stage-split bar, a small quota badge. */
+.home-summary {
+  display: grid;
+  gap: var(--spacing-3);
+  padding: var(--spacing-4) var(--spacing-5);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-container);
+  background: var(--color-background-card);
+}
+.summary-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--spacing-2) var(--spacing-3);
+}
+.summary-title {
+  font-size: 1.0625rem;
+  font-variant-numeric: tabular-nums;
+}
+.quota {
+  display: inline-grid;
+  justify-items: end;
+  gap: 2px;
+}
+.quota-hint {
   color: var(--color-text-secondary);
+  font-size: 0.8125rem;
+  text-align: end;
 }
+.quota-badge {
+  display: inline-flex;
+  align-items: center;
+  min-height: 1.75rem;
+  padding: 0 var(--spacing-3);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-full);
+  background: var(--color-background-muted);
+  color: var(--color-text-secondary);
+  font-size: 0.8125rem;
+  font-weight: 600;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+.quota-badge[data-low="true"] {
+  border-color: var(--color-border-warning);
+  background: var(--color-warning-muted);
+  color: var(--color-on-warning-muted);
+}
+.quota-error {
+  color: var(--color-text-secondary);
+  font-size: 0.875rem;
+}
+.stage-bar {
+  display: grid;
+  gap: 2px;
+  height: 0.625rem;
+  border-radius: var(--radius-full);
+  overflow: hidden;
+}
+.stage-bar i {
+  background: var(--stage-track);
+}
+.stage-bar i[data-stage="deep"],
+.stage-key i[data-stage="deep"] {
+  background: var(--stage-deep);
+}
+.stage-bar i[data-stage="basic"],
+.stage-key i[data-stage="basic"] {
+  background: var(--stage-basic);
+}
+.stage-bar i[data-stage="not_yet"],
+.stage-key i[data-stage="not_yet"] {
+  background: var(--stage-not-yet);
+}
+.stage-bar i[data-stage="done_unknown"],
+.stage-key i[data-stage="done_unknown"] {
+  background: var(--stage-done);
+}
+.stage-key {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--spacing-1) var(--spacing-4);
+  list-style: none;
+  color: var(--color-text-secondary);
+  font-size: 0.875rem;
+  font-variant-numeric: tabular-nums;
+}
+.stage-key li {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--spacing-1);
+}
+/* A stage with no unit steps back, so a low result is not all there is
+   (F10). Text stays 4.5:1; only the swatch fades. */
+.stage-key li[data-zero] i {
+  opacity: 0.35;
+}
+.stage-key i {
+  width: 0.625rem;
+  height: 0.625rem;
+  border-radius: var(--radius-full);
+}
+
+/* Path card + details panel. */
 .path-layout {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(19rem, 0.9fr);
+  grid-template-columns: minmax(0, 32.5rem) minmax(19rem, 1fr);
   gap: var(--spacing-4);
   align-items: start;
 }
 .path-card {
-  container-type: inline-size;
   min-width: 0;
-  padding: var(--spacing-4);
+  padding: 20px var(--spacing-4) 28px;
   border: 1px solid var(--color-border);
   border-radius: var(--radius-container);
-  background:
-    radial-gradient(
-        circle,
-        var(--color-border-emphasized) 1px,
-        transparent 1.5px
-      )
-      0 0 / 5rem 5rem,
-    var(--color-background-card);
+  background: var(--color-background-card);
+}
+.path-hint {
+  color: var(--color-text-secondary);
+  font-size: 0.8125rem;
+  line-height: 1.4;
+}
+.path-plot {
+  --dot: 42px;
+  --ribbon-w: 40px;
+  --halo: var(--color-background-card);
+  /* Very pale, a soft background rather than a road (re-critique F12,
+     user 2026-12-31): half of the first build's 9% / 15%. */
+  --ribbon: light-dark(
+    color-mix(in srgb, var(--color-accent) 4.5%, transparent),
+    color-mix(in srgb, var(--color-accent) 7.5%, transparent)
+  );
+  --ribbon-hi: light-dark(
+    color-mix(in srgb, var(--color-accent) 22%, transparent),
+    color-mix(in srgb, var(--color-accent) 30%, transparent)
+  );
+  --tag: color-mix(
+    in srgb,
+    var(--color-accent) 12%,
+    var(--color-background-card)
+  );
+  position: relative;
+  margin-top: 12px;
+}
+.path-plot > svg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+  pointer-events: none;
+}
+.path-band,
+.path-hi {
+  fill: none;
+  stroke-width: var(--ribbon-w);
+  stroke-linecap: round;
+}
+.path-band {
+  stroke: var(--ribbon);
+}
+.path-hi {
+  stroke: var(--ribbon-hi);
+}
+@media (prefers-reduced-motion: no-preference) {
+  .path-glow {
+    transition:
+      cx 360ms var(--ease-out),
+      cy 360ms var(--ease-out);
+  }
 }
 .path-list {
-  min-width: 0;
+  position: relative;
+  list-style: none;
+}
+/* Before the first measurement (and in static checks) the rows stack with
+   the layout's minimum spacing, so the card already holds about its final
+   height and nothing jumps when `layoutPath` places them. */
+.path-plot:not([data-laid]) .path-list {
+  display: grid;
+  gap: calc(80px - 52px);
+  padding-block: 34px;
 }
 .learning-row.path-row {
   display: flex;
-  align-items: center;
-  justify-content: flex-start;
-  height: 7rem;
   padding: 0;
   border: 0;
 }
-.path-node-wrap {
-  position: relative;
-  margin-left: 30%;
-  width: 4rem;
-  height: 4rem;
-  transform: translateX(-1.5rem);
+.path-row[data-side="l"] {
+  justify-content: flex-end;
 }
-.path-row:nth-child(even) .path-node-wrap {
-  transform: translateX(1.5rem);
-}
-.path-connector {
-  position: absolute;
-  left: 50%;
-  top: 50%;
-  width: 6rem;
-  height: 7rem;
-  overflow: visible;
-  pointer-events: none;
-  fill: none;
-  stroke: var(--color-border-emphasized);
-  stroke-width: 5;
-  stroke-linecap: round;
-}
-.path-connector.is-complete {
-  stroke: var(--color-accent);
-}
-.connector-mobile {
-  display: none;
-}
-.study-page .path-node {
-  position: relative;
-  display: grid;
-  place-items: center;
-  width: 100%;
-  height: 100%;
-  min-height: 0;
-  padding: 0;
-  border: 2px solid var(--color-border-emphasized);
-  border-radius: var(--radius-container);
-  background: var(--color-background-muted);
-  color: var(--color-text-primary);
-  box-shadow: 0 2px 0 var(--color-border);
-  font-size: 1.5rem;
-  font-weight: 700;
-  cursor: pointer;
-}
-.path-node[data-state="in_progress"] {
-  background: var(--color-background-inverted);
-  border: 3px solid var(--color-accent);
-  color: var(--color-on-accent);
-}
-.path-node[data-state="half"] {
-  background: var(--color-warning-muted);
-  border-color: var(--color-border-warning);
-  color: var(--color-on-warning-muted);
-}
-.path-node[data-state="retry"] {
-  background: var(--color-error-muted);
-  border-color: var(--color-border-error);
-  color: var(--color-on-error-muted);
-}
-.path-node[data-state="conquered"] {
-  background: var(--color-accent);
-  border-color: var(--color-accent);
-  color: var(--color-on-accent);
-}
-.path-node[data-state="done_unknown"] {
-  background: var(--color-background-inverted);
-  border-color: var(--color-background-inverted);
-  color: var(--color-background-card);
-}
-.path-node[data-state="unavailable"] {
-  color: var(--color-text-secondary);
-  background: var(--color-background-body);
-  border-color: var(--color-border);
-}
-.path-node[aria-current="true"] {
-  border-color: var(--color-accent);
-  box-shadow: 0 0 var(--spacing-3) var(--color-accent-muted);
-}
-.path-node:active {
-  transform: translateY(2px);
-  box-shadow: none;
-}
-.path-name {
-  position: absolute;
-  top: 50%;
-  left: calc(100% + var(--spacing-2));
-  width: max-content;
-  max-width: min(12rem, calc(65cqw - 6.5rem));
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  padding: var(--spacing-2) var(--spacing-3);
-  border: 1px solid var(--color-border);
-  border-radius: var(--radius-full);
-  background: var(--color-background-muted);
-  color: var(--color-text-primary);
-  transform: translateY(-50%);
-  font-size: 0.875rem;
-  font-weight: 500;
-}
-.path-node[aria-current="true"] .path-name {
-  border-color: var(--color-accent);
-  box-shadow: 0 0 var(--spacing-3) var(--color-accent-muted);
-}
-.path-legend {
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: center;
-  gap: var(--spacing-2) var(--spacing-3);
-  padding: var(--spacing-2);
-  border: 1px solid var(--color-border);
-  border-radius: var(--radius-container);
-  background: var(--color-background-muted);
-  font-size: 0.75rem;
-}
-.path-legend > span {
+
+.home-page .path-list .path-node {
   display: flex;
   align-items: center;
-  gap: var(--spacing-1);
-  white-space: nowrap;
+  gap: 12px;
+  min-height: 52px;
+  max-width: 100%;
+  padding: 4px 14px 4px 4px;
+  border: 0;
+  border-radius: 14px;
+  background: none;
+  color: var(--color-text-primary);
+  font: inherit;
+  text-align: start;
+  -webkit-tap-highlight-color: transparent;
 }
-.legend-node {
+.path-row[data-side="l"] > .path-node {
+  flex-direction: row-reverse;
+  justify-content: space-between;
+  width: 100%;
+  padding: 4px 4px 4px 14px;
+}
+.path-dot {
+  position: relative;
   display: grid;
   place-items: center;
-  width: 1.5rem;
-  height: 1.5rem;
-  border-radius: var(--radius-element);
+  flex: none;
+  width: var(--dot);
+  height: var(--dot);
+  border-radius: 50%;
+  border: 2px solid var(--neutral-edge);
   background: var(--color-background-card);
   color: var(--color-text-primary);
-  font-style: normal;
+  /* Card-coloured ring so the band stops just short of the point. */
+  box-shadow: 0 0 0 3px var(--halo);
+  font-size: 0.9375rem;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  transition: transform 160ms var(--ease-out);
 }
-.legend-node svg {
-  width: 1rem;
-  height: 1rem;
-}
-.legend-conquered {
-  background: var(--color-accent);
+:is(.path-node, .search-node)[data-state="deep"] > .path-dot {
+  border-color: var(--stage-deep);
+  background: var(--stage-deep);
   color: var(--color-on-accent);
 }
-.legend-in_progress {
-  background: var(--color-background-inverted);
-  color: var(--color-background-card);
+/* Half-filled point: basic understanding. The fill is the mark. */
+:is(.path-node, .search-node)[data-state="basic"] > .path-dot {
+  border: 3px solid var(--stage-basic);
+  background: linear-gradient(
+    90deg,
+    var(--color-background-card) 50%,
+    var(--stage-basic) 50%
+  );
 }
-.legend-half {
-  background: var(--color-warning-muted);
-  color: var(--color-on-warning-muted);
+:is(.path-node, .search-node)[data-state="not_yet"] > .path-dot {
+  border: 3px solid var(--stage-not-yet);
+  color: var(--stage-not-yet);
 }
-.legend-retry {
-  background: var(--color-error-muted);
-  color: var(--color-on-error-muted);
+:is(.path-node, .search-node)[data-state="in_progress"] > .path-dot {
+  border: 3px solid var(--color-accent);
+  color: var(--color-accent);
 }
+:is(.path-node, .search-node)[data-state="done_unknown"] > .path-dot {
+  border-color: var(--stage-done);
+  color: var(--stage-done);
+}
+:is(.path-node, .search-node)[data-state="unavailable"] > .path-dot {
+  border-style: dashed;
+  color: var(--color-text-secondary);
+}
+/* Not ready: still focusable and readable (F18); only the point fades. */
+.home-page
+  :is(
+    .path-list .path-node,
+    .search-results .search-node
+  )[aria-disabled="true"] {
+  cursor: default;
+}
+:is(.path-node, .search-node)[aria-disabled="true"] > .path-dot {
+  opacity: 0.55;
+}
+.path-text {
+  display: grid;
+  gap: 1px;
+  justify-items: start;
+  min-width: 0;
+  margin: -4px -8px;
+  padding: 4px 8px;
+  border-radius: 10px;
+  text-align: start;
+  transition:
+    background-color 160ms var(--ease-out),
+    box-shadow 160ms var(--ease-out);
+}
+.path-name {
+  font-size: 1rem;
+  font-weight: 600;
+  line-height: 1.35;
+  text-wrap: balance;
+  /* Break Korean names between words, not inside them. */
+  word-break: keep-all;
+  overflow-wrap: anywhere;
+}
+.path-state {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  color: var(--color-text-secondary);
+  font-size: 0.8125rem;
+  line-height: 1.3;
+}
+/* The point's small copy beside the stage word (F20): same colour and
+   shape meaning, decorative. */
+.path-mini {
+  flex: none;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  border: 1.5px solid var(--neutral-edge);
+}
+.path-mini[data-state="deep"] {
+  border-color: var(--stage-deep);
+  background: var(--stage-deep);
+}
+.path-mini[data-state="basic"] {
+  border-color: var(--stage-basic);
+  background: linear-gradient(90deg, transparent 50%, var(--stage-basic) 50%);
+}
+.path-mini[data-state="not_yet"] {
+  border: 2px solid var(--stage-not-yet);
+}
+.path-mini[data-state="in_progress"] {
+  border: 2px solid var(--color-accent);
+}
+.path-mini[data-state="done_unknown"] {
+  border-color: var(--stage-done);
+  background: var(--stage-done);
+}
+.path-mini[data-state="unavailable"] {
+  border-style: dashed;
+}
+/* Selection and hover tint only the label, so the deeper band around the
+   chosen dot stays visible. */
+.path-node:not([aria-disabled]):hover .path-text {
+  background: color-mix(
+    in srgb,
+    var(--color-background-muted) 80%,
+    var(--color-background-card)
+  );
+}
+.path-node:not([aria-disabled]):active .path-text {
+  background: var(--color-background-muted);
+}
+.path-node:not([aria-disabled]):active .path-dot {
+  transform: scale(0.9);
+}
+.path-node[aria-current="true"] .path-text {
+  background: var(--tag);
+  box-shadow: inset 0 0 0 1.5px var(--color-accent);
+}
+.path-node[aria-current="true"] .path-name {
+  color: var(--color-text-accent);
+}
+.path-node[aria-current="true"] .path-dot {
+  box-shadow:
+    0 0 0 3px var(--halo),
+    0 0 0 5px var(--color-accent);
+}
+@media (prefers-reduced-motion: no-preference) {
+  .path-node[aria-current="true"] .path-dot {
+    animation: path-ring 260ms var(--ease-out);
+  }
+}
+@keyframes path-ring {
+  from {
+    box-shadow:
+      0 0 0 3px var(--halo),
+      0 0 0 3px var(--color-accent);
+  }
+}
+.home-page .path-list .path-node:focus-visible {
+  outline: 2px solid var(--color-accent);
+  outline-offset: 2px;
+}
+@media (prefers-reduced-motion: reduce) {
+  .path-dot,
+  .path-text {
+    transition: none;
+  }
+}
+
+/* Details: desktop panel, phone sheet, search rows. */
 .path-panel {
   position: sticky;
   top: var(--spacing-4);
   min-width: 0;
   display: grid;
-  grid-template-columns: auto minmax(0, 1fr);
-  align-items: start;
-  gap: var(--spacing-3);
+  gap: var(--spacing-4);
   padding: var(--spacing-5);
   border: 1px solid var(--color-border);
   border-radius: var(--radius-container);
   background: var(--color-background-card);
 }
-.path-placeholder,
-.concept-section,
-.path-panel .learning-actions,
-.path-panel .unit-conflict {
-  grid-column: 1 / -1;
-}
-.path-panel .learning-info h3 {
-  font-size: 1.5rem;
-}
-.path-panel .learning-info p {
-  color: var(--color-text-secondary);
-  font-size: 0.875rem;
-}
-.path-panel .learning-state {
-  grid-column: 2;
-}
-.concept-icon {
-  display: grid;
-  place-items: center;
-  width: 4rem;
-  height: 4rem;
-  border-radius: var(--radius-container);
-  background: var(--color-accent-muted);
-  color: var(--color-accent);
-}
-.concept-section {
-  padding-block: var(--spacing-4);
-  border-top: 1px solid var(--color-border);
-  border-bottom: 1px solid var(--color-border);
-}
-.concept-chips {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--spacing-2);
-  margin-top: var(--spacing-3);
-}
-.concept-chips span {
-  padding: var(--spacing-1) var(--spacing-3);
-  border: 1px solid var(--color-border);
-  border-radius: var(--radius-full);
-  background: var(--color-background-muted);
-}
-.path-panel .learning-actions {
-  grid-template-columns: minmax(0, 1fr) var(--size-element-lg);
-  width: 100%;
-}
 .path-placeholder {
   color: var(--color-text-secondary);
 }
-.path-close {
+/* First visit (F8): how to pick, in place of an empty panel. */
+.path-guide {
+  display: grid;
+  gap: var(--spacing-3);
+}
+.path-guide h3 {
+  font-size: 1.25rem;
+  line-height: 1.35;
+}
+.path-guide ul {
+  display: grid;
+  gap: var(--spacing-2);
+  list-style: none;
+}
+.path-guide li {
+  position: relative;
+  padding-inline-start: var(--spacing-4);
+  color: var(--color-text-primary);
+  line-height: 1.55;
+  word-break: keep-all;
+}
+.path-guide li::before {
+  content: "";
+  position: absolute;
+  left: var(--spacing-1);
+  top: 0.7em;
+  width: 0.3rem;
+  height: 0.3rem;
+  border-radius: var(--radius-full);
+  background: var(--color-accent);
+}
+.learning-info {
+  display: grid;
+  gap: var(--spacing-1);
+  min-width: 0;
+}
+.learning-info h3 {
+  font-size: 1.5rem;
+  line-height: 1.3;
+  word-break: keep-all;
+}
+.learning-info h4 {
+  font-size: 1.0625rem;
+  word-break: keep-all;
+}
+.learning-info p {
+  color: var(--color-text-secondary);
+  font-size: 0.875rem;
+}
+.learning-info .found-concept {
+  color: var(--color-text-primary);
+}
+.learning-info .learning-state {
+  margin-top: var(--spacing-1);
+  white-space: nowrap;
+}
+.learning-info .last-result,
+.learning-info .unavailable-note {
+  color: var(--color-text-primary);
+}
+.quota-out-note {
+  color: var(--color-on-warning-muted);
+  background: var(--color-warning-muted);
+  border-radius: var(--radius-element);
+  padding: var(--spacing-2) var(--spacing-3);
+  font-size: 0.875rem;
+}
+.learning-state-plain {
+  color: var(--color-text-secondary);
+}
+.start-error {
+  display: flex;
+  gap: var(--spacing-2);
+  align-items: flex-start;
+  border: 1px solid var(--color-border-error);
+  font-size: 0.9375rem;
+}
+.home-page .start-error.start-error[role="alert"] {
+  padding: var(--spacing-3);
+  border-radius: var(--radius-element);
+  background: var(--color-error-muted);
+  color: var(--color-on-error-muted);
+}
+.start-error svg {
+  flex: none;
+  margin-top: 1px;
+}
+.learning-actions {
+  display: grid;
+  gap: var(--spacing-2);
+}
+/* "처음부터 다시 풀기" (F23): a small text button under the actions. */
+.home-page button.restart-link[type] {
+  justify-self: start;
+  min-height: var(--size-element-lg);
+  margin-top: calc(-1 * var(--spacing-2));
+  padding: 0 var(--spacing-1);
+  border: 0;
+  border-radius: var(--radius-element);
+  background: transparent;
+  color: var(--color-text-secondary);
+  font: inherit;
+  font-size: 0.875rem;
+  font-weight: 600;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.home-page button.restart-link[type]:hover:not(:disabled) {
+  color: var(--color-text-primary);
+}
+.home-page button.restart-link[type]:disabled {
+  cursor: default;
+  opacity: 0.6;
+}
+.concept-section {
+  padding-top: var(--spacing-4);
+  border-top: 1px solid var(--color-border);
+}
+.concept-section h4 {
+  font-size: 1rem;
+}
+.concept-section ul {
+  display: grid;
+  gap: var(--spacing-1);
+  margin-top: var(--spacing-2);
+  list-style: none;
+}
+.concept-section li {
+  position: relative;
+  padding-inline-start: var(--spacing-4);
+  line-height: 1.5;
+}
+.concept-section li::before {
+  content: "";
+  position: absolute;
+  left: var(--spacing-1);
+  top: 0.68em;
+  width: 0.3rem;
+  height: 0.3rem;
+  border-radius: var(--radius-full);
+  background: var(--color-text-secondary);
+}
+.home-page .concept-section .concept-more {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--spacing-1);
+  min-height: var(--size-element-lg);
+  margin-top: var(--spacing-1);
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--color-text-accent);
+  font: inherit;
+  font-weight: 600;
+}
+.unit-conflict {
+  padding: var(--spacing-3);
+  border-radius: var(--radius-container);
+  background: var(--color-accent-muted);
+}
+
+/* Search: grade chips and the quota badge (F4, F21), a live count (F5),
+   then one card of row buttons (F3). */
+.search-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--spacing-2) var(--spacing-3);
+}
+/* The chosen grade chip reads like the chosen grade tab. */
+.home-page .search-head [role="group"] button[aria-pressed="true"] {
+  background: var(--color-accent-muted);
+  color: var(--color-text-accent);
+}
+.search-count:empty {
   display: none;
 }
+.search-count {
+  color: var(--color-text-secondary);
+  font-size: 0.9375rem;
+  word-break: keep-all;
+}
+.unit-selection > .search-count + .astryx-button {
+  justify-self: start;
+}
+.search-results {
+  display: grid;
+  gap: var(--spacing-4);
+  min-width: 0;
+  padding: var(--spacing-4) var(--spacing-3);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-container);
+  background: var(--color-background-card);
+}
+.search-group {
+  display: grid;
+  gap: var(--spacing-1);
+}
+.search-group h3 {
+  padding-inline: var(--spacing-2);
+  font-size: 1rem;
+}
+.search-group ul {
+  display: grid;
+  gap: 2px;
+  list-style: none;
+}
+.home-page .search-results .search-node {
+  --dot: 32px;
+  display: flex;
+  align-items: center;
+  gap: var(--spacing-3);
+  width: 100%;
+  min-height: 52px;
+  padding: 6px var(--spacing-2);
+  border: 0;
+  border-radius: var(--radius-element);
+  background: none;
+  color: var(--color-text-primary);
+  font: inherit;
+  text-align: start;
+}
+.search-node > .path-dot {
+  box-shadow: none;
+  font-size: 0.8125rem;
+}
+.search-node > .path-dot svg {
+  width: 16px;
+  height: 16px;
+}
+.home-page .search-results .search-node:not([aria-disabled]):hover {
+  background: var(--color-background-muted);
+}
+.home-page .search-results .search-node[aria-current="true"] {
+  background: var(--color-accent-muted);
+}
+.home-page .search-results .search-node:focus-visible {
+  outline: 2px solid var(--color-accent);
+  outline-offset: 2px;
+}
+.search-text {
+  display: grid;
+  gap: 1px;
+  min-width: 0;
+}
+.search-name {
+  font-weight: 600;
+  line-height: 1.35;
+  word-break: keep-all;
+  overflow-wrap: anywhere;
+}
+.search-meta {
+  color: var(--color-text-secondary);
+  font-size: 0.8125rem;
+  line-height: 1.35;
+  word-break: keep-all;
+  overflow-wrap: anywhere;
+}
+
+/* Phone sheet (Astryx BottomSheet: scrim, focus kept inside, Escape and a tap
+   outside close it). */
+.unit-sheet {
+  display: grid;
+  gap: var(--spacing-4);
+  position: relative;
+}
+.home-page .unit-sheet .sheet-close {
+  position: absolute;
+  top: calc(-1 * var(--spacing-5));
+  right: calc(-1 * var(--spacing-2));
+  display: grid;
+  place-items: center;
+  width: var(--size-element-lg);
+  height: var(--size-element-lg);
+  min-height: 0;
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-element);
+  background: transparent;
+  color: var(--color-text-secondary);
+}
+.unit-sheet .learning-info {
+  padding-top: var(--spacing-4);
+  padding-right: var(--size-element-lg);
+}
+.unit-sheet .learning-info h3 {
+  font-size: 1.375rem;
+}
+
 @media (max-width: 899px) {
   .path-layout {
     display: block;
   }
-  .path-list.has-selection {
-    padding-bottom: var(--sheet-height, 20rem);
-  }
-  .path-panel {
-    display: none;
-  }
-  .path-panel.is-open {
-    display: grid;
-    position: fixed;
-    z-index: 30;
-    left: 0;
-    right: 0;
-    bottom: 0;
-    top: auto;
-    max-height: 80dvh;
-    overflow-y: auto;
-    border-radius: var(--radius-container) var(--radius-container) 0 0;
-    box-shadow: 0 -2px 10px
-      color-mix(in srgb, var(--color-text-primary), transparent 85%);
-  }
-  .study-page .path-close {
-    display: grid;
-    grid-column: 1 / -1;
-    place-items: center;
-    justify-self: end;
-    min-width: var(--size-element-lg);
-    min-height: var(--size-element-lg);
-    padding: 0;
-    border: 0;
-    border-radius: var(--radius-container);
-    background: var(--color-background-muted);
-    color: var(--color-text-primary);
-    font-size: 1.5rem;
-    cursor: pointer;
-  }
 }
 @media (max-width: 599px) {
-  .learning-row.path-row {
-    height: 6.5rem;
+  .path-plot {
+    --dot: 40px;
+    --ribbon-w: 28px;
   }
-  .path-node-wrap {
-    width: 3.5rem;
-    height: 3.5rem;
-    transform: translateX(-0.875rem);
+  .path-card {
+    padding: var(--spacing-4) 10px 22px;
   }
-  .path-row:nth-child(even) .path-node-wrap {
-    transform: translateX(0.875rem);
+  .path-plot:not([data-laid]) .path-list {
+    gap: calc(72px - 52px);
   }
-  .path-connector {
-    height: 6.5rem;
+  /* Shorter summary so more of the path is on the first screen (F6). */
+  .home-summary {
+    gap: var(--spacing-2);
+    padding: var(--spacing-3) var(--spacing-4);
   }
-  .connector-desktop {
+  .summary-title {
+    font-size: 1rem;
+  }
+  .path-card {
+    padding-top: var(--spacing-3);
+  }
+  .path-plot {
+    margin-top: 4px;
+  }
+  .path-plot:not([data-laid]) .path-list {
+    padding-block: 18px 24px;
+  }
+  .home-page .unit-selection {
+    gap: 10px;
+  }
+  .home-page .grade-tabs .astryx-tab {
+    padding-block: var(--spacing-2);
+  }
+  /* The per-stage counts fold away on phones; the bar's name still reads
+     them (F6). */
+  .stage-key {
     display: none;
   }
-  .connector-mobile {
-    display: block;
+  .summary-head {
+    gap: var(--spacing-1) var(--spacing-3);
   }
-  .path-name {
-    max-width: min(12rem, calc(65cqw - 5rem));
+  .quota {
+    justify-items: start;
+  }
+  .quota-hint {
+    text-align: start;
+  }
+  /* Resume band in one row: the unit beside its button (F6). */
+  .resume-band {
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: center;
+    padding: var(--spacing-3);
+  }
+  .resume-band p {
+    font-size: 0.9375rem;
+    line-height: 1.4;
+    word-break: keep-all;
+  }
+  .resume-band > .astryx-button {
+    width: auto;
+  }
+  .home-welcome {
+    gap: var(--spacing-3);
+    padding: var(--spacing-2) var(--spacing-4) var(--spacing-2) var(--spacing-2);
+  }
+  .home-welcome .mascot {
+    width: 4.5rem;
+  }
+  .home-welcome p {
+    font-size: 0.9375rem;
   }
 }

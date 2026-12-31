@@ -367,6 +367,17 @@ def admin_me(admin: Admin) -> dict[str, bool]:
     return {"admin": True}
 
 
+@router.get("/me/role")
+def my_role(user: User, repo: Repo) -> dict[str, bool]:
+    """Whether the signed-in user is an admin, for choosing the menu.
+
+    Unlike `/admin/me`, a student gets 200 `{"admin": false}` instead of 403,
+    so every student page load does not log a failed request. It only reports
+    the caller's own role; every `/admin/*` API still checks `require_admin`.
+    """
+    return {"admin": repo.is_admin(user.id)}
+
+
 class ManualRevision(BaseModel):
     model_config = ConfigDict(extra="forbid")
     payload: Row

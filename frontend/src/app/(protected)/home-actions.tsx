@@ -1,37 +1,111 @@
 "use client";
 
-import { usePathname, useRouter } from "next/navigation";
+import { usePathname } from "next/navigation";
 import Link from "next/link";
-import { TopNav, TopNavHeading } from "@astryxdesign/core/TopNav";
-import { HStack } from "@astryxdesign/core/HStack";
 import { Button } from "@astryxdesign/core/Button";
 import { Banner } from "@astryxdesign/core/Banner";
 import BrandMark from "@/components/brand-mark";
 import ThemeButton from "@/components/theme-button";
-import { useState } from "react";
+import type { ReactNode } from "react";
 import { FlagIcon } from "@/components/report-button";
-import { createClient } from "@/lib/supabase/client";
+import {
+  HistoryIcon,
+  HomeIcon,
+  LogoutIcon,
+  PersonIcon,
+} from "@/components/nav-icons";
 import { siteName } from "@/lib/site";
+import { useSignOut } from "@/lib/use-sign-out";
 import { useAdminRole } from "./admin-role";
 
+export type NavItem = {
+  href: string;
+  label: string;
+  icon: ReactNode;
+  current: (pathname: string) => boolean;
+};
+export const studentItems: NavItem[] = [
+  {
+    href: "/",
+    label: "학습하기",
+    icon: <HomeIcon />,
+    current: (path) => path === "/",
+  },
+  {
+    href: "/history",
+    label: "지난 기록",
+    icon: <HistoryIcon />,
+    current: (path) => path.startsWith("/history"),
+  },
+  {
+    href: "/reports",
+    label: "내 신고",
+    icon: <FlagIcon />,
+    current: (path) => path === "/reports",
+  },
+];
+const adminItems: NavItem[] = [
+  {
+    href: "/admin/reports",
+    label: "신고 관리",
+    icon: <FlagIcon />,
+    current: (path) => path.startsWith("/admin/reports"),
+  },
+];
+export const accountItem: NavItem = {
+  href: "/account",
+  label: "내 정보",
+  icon: <PersonIcon />,
+  current: (path) => path === "/account",
+};
+
+/**
+ * 900px and up: the sidebar (brand, menu, theme, sign out). Below 900px
+ * (plan #56 decision 2): a one-line header with the brand and theme button,
+ * and a bottom tab bar with text under each icon. Phones sign out from
+ * `/account`.
+ */
+/** Phone header (brand + theme) and bottom tab bar; no hooks of its own. */
+export function PhoneNav({
+  items,
+  home,
+  pathname,
+}: {
+  items: NavItem[];
+  home: string;
+  pathname: string;
+}) {
+  return (
+    <>
+      <header className="protected-header">
+        <Link href={home} className="phone-brand">
+          <BrandMark />
+          <strong>{siteName}</strong>
+        </Link>
+        <ThemeButton />
+      </header>
+      <nav aria-label="주 메뉴" className="phone-tabbar">
+        {items.map((item) => (
+          <Link
+            key={item.href}
+            href={item.href}
+            aria-current={item.current(pathname) ? "page" : undefined}
+          >
+            <span className="phone-tab-icon">{item.icon}</span>
+            <span>{item.label}</span>
+          </Link>
+        ))}
+      </nav>
+    </>
+  );
+}
+
 export default function HomeActions() {
-  const router = useRouter();
   const pathname = usePathname();
-  const [error, setError] = useState("");
+  const { signOut, error, busy } = useSignOut();
   const admin = useAdminRole() === "admin";
   const home = admin ? "/admin/reports" : "/";
-
-  async function signOut() {
-    setError("");
-    try {
-      const { error } = await createClient().auth.signOut();
-      if (error) throw error;
-      router.push("/");
-      router.refresh();
-    } catch {
-      setError("로그아웃하지 못했어요. 다시 시도해 주세요.");
-    }
-  }
+  const items = [...(admin ? adminItems : studentItems), accountItem];
 
   return (
     <>
@@ -41,48 +115,16 @@ export default function HomeActions() {
           <strong>{siteName}</strong>
         </Link>
         <nav aria-label="주 메뉴" className="sidebar-nav">
-          {admin ? (
+          {items.map((item) => (
             <Link
-              href="/admin/reports"
-              aria-current={
-                pathname.startsWith("/admin/reports") ? "page" : undefined
-              }
+              key={item.href}
+              href={item.href}
+              aria-current={item.current(pathname) ? "page" : undefined}
             >
-              <FlagIcon />
-              신고 관리
+              {item.icon}
+              {item.label}
             </Link>
-          ) : (
-            <>
-              <Link
-                href="/"
-                aria-current={pathname === "/" ? "page" : undefined}
-              >
-                <HomeIcon />
-                학습하기
-              </Link>
-              <Link
-                href="/history"
-                aria-current={
-                  pathname.startsWith("/history") ? "page" : undefined
-                }
-              >
-                <HistoryIcon />
-                지난 기록
-              </Link>
-              <Link
-                href="/reports"
-                aria-current={pathname === "/reports" ? "page" : undefined}
-              >
-                <FlagIcon />내 신고
-              </Link>
-            </>
-          )}
-          <Link
-            href="/account"
-            aria-current={pathname === "/account" ? "page" : undefined}
-          >
-            <PersonIcon />내 정보
-          </Link>
+          ))}
         </nav>
         <div className="sidebar-actions">
           <ThemeButton />
@@ -90,158 +132,13 @@ export default function HomeActions() {
             label="로그아웃"
             variant="ghost"
             onClick={signOut}
+            isDisabled={busy}
             icon={<LogoutIcon />}
           />
         </div>
       </aside>
-      <header className="astryx-site-header protected-header">
-        <TopNav
-          label="주 메뉴"
-          heading={
-            <TopNavHeading
-              logo={<BrandMark />}
-              heading={siteName}
-              headingHref={home}
-            />
-          }
-          endContent={
-            <HStack gap={2} vAlign="center">
-              {/* One button per action: icon + text; phones hide the text
-                  (the label stays the accessible name), one header line. */}
-              {admin ? (
-                <Button
-                  label="신고 관리"
-                  variant="ghost"
-                  href="/admin/reports"
-                  icon={<FlagIcon />}
-                  aria-current={
-                    pathname.startsWith("/admin/reports") ? "page" : undefined
-                  }
-                >
-                  <span className="site-nav-label">신고 관리</span>
-                </Button>
-              ) : (
-                <>
-                  <Button
-                    label="지난 기록"
-                    variant="ghost"
-                    href="/history"
-                    icon={<HistoryIcon />}
-                  >
-                    <span className="site-nav-label">지난 기록</span>
-                  </Button>
-                  <Button
-                    label="내 신고"
-                    variant="ghost"
-                    href="/reports"
-                    icon={<FlagIcon />}
-                    aria-current={pathname === "/reports" ? "page" : undefined}
-                  >
-                    <span className="site-nav-label">내 신고</span>
-                  </Button>
-                </>
-              )}
-              <Button
-                label="내 정보"
-                variant="ghost"
-                href="/account"
-                icon={<PersonIcon />}
-                aria-current={pathname === "/account" ? "page" : undefined}
-              >
-                <span className="site-nav-label">내 정보</span>
-              </Button>
-              <Button
-                label="로그아웃"
-                variant="ghost"
-                onClick={signOut}
-                icon={<LogoutIcon />}
-              >
-                <span className="site-nav-label">로그아웃</span>
-              </Button>
-              <ThemeButton />
-            </HStack>
-          }
-        />
-      </header>
+      <PhoneNav items={items} home={home} pathname={pathname} />
       {error && <Banner status="error" title={error} role="alert" />}
     </>
-  );
-}
-
-function HistoryIcon() {
-  return (
-    <svg
-      aria-hidden="true"
-      viewBox="0 0 24 24"
-      width="20"
-      height="20"
-      fill="none"
-      stroke="currentColor"
-      strokeWidth="2"
-      strokeLinecap="round"
-      strokeLinejoin="round"
-    >
-      <path d="M3 12a9 9 0 1 0 3-6.7L3 8" />
-      <path d="M3 3v5h5" />
-      <path d="M12 7v5l3 2" />
-    </svg>
-  );
-}
-
-function LogoutIcon() {
-  return (
-    <svg
-      aria-hidden="true"
-      viewBox="0 0 24 24"
-      width="20"
-      height="20"
-      fill="none"
-      stroke="currentColor"
-      strokeWidth="2"
-      strokeLinecap="round"
-      strokeLinejoin="round"
-    >
-      <path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4" />
-      <path d="M16 17l5-5-5-5" />
-      <path d="M21 12H9" />
-    </svg>
-  );
-}
-
-function HomeIcon() {
-  return (
-    <svg
-      aria-hidden="true"
-      viewBox="0 0 24 24"
-      width="20"
-      height="20"
-      fill="none"
-      stroke="currentColor"
-      strokeWidth="2"
-      strokeLinecap="round"
-      strokeLinejoin="round"
-    >
-      <path d="m3 10 9-7 9 7v10H3z" />
-      <path d="M9 20v-7h6v7" />
-    </svg>
-  );
-}
-
-function PersonIcon() {
-  return (
-    <svg
-      aria-hidden="true"
-      viewBox="0 0 24 24"
-      width="20"
-      height="20"
-      fill="none"
-      stroke="currentColor"
-      strokeWidth="2"
-      strokeLinecap="round"
-      strokeLinejoin="round"
-    >
-      <circle cx="12" cy="8" r="4" />
-      <path d="M4 21a8 8 0 0 1 16 0" />
-    </svg>
   );
 }

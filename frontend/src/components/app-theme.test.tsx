@@ -2,7 +2,7 @@ import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, expect, test, vi } from "vitest";
 import AppTheme from "./app-theme";
 import { renderToString } from "react-dom/server";
-import ThemeButton from "./theme-button";
+import ThemeButton, { ThemeSettingControl } from "./theme-button";
 
 vi.stubGlobal("matchMedia", () => ({
   matches: false,
@@ -21,6 +21,7 @@ test("저장된 테마를 읽고 버튼으로 Astryx 모드와 저장값을 함�
   const result = render(
     <AppTheme initialMode="dark">
       <ThemeButton />
+      <ThemeSettingControl />
       <p>본문</p>
     </AppTheme>,
   );
@@ -29,11 +30,11 @@ test("저장된 테마를 읽고 버튼으로 Astryx 모드와 저장값을 함�
   );
   expect(wrapper?.getAttribute("data-theme")).toBe("dark");
   expect(screen.getByText("본문")).toBeTruthy();
+  fireEvent.click(screen.getByRole("button", { name: "라이트 모드로 바꾸기" }));
+  expect(wrapper?.getAttribute("data-theme")).toBe("light");
   fireEvent.click(screen.getByRole("button", { name: "시스템 설정 따르기" }));
   expect(localStorage.getItem("theme")).toBeNull();
   expect(wrapper?.hasAttribute("data-theme")).toBe(false);
-  fireEvent.click(screen.getByRole("button", { name: "라이트 모드로 바꾸기" }));
-  expect(wrapper?.getAttribute("data-theme")).toBe("light");
 });
 
 test("서버 렌더링은 전달된 초기 모드를 쓴다", () => {
