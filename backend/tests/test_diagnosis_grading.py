@@ -232,6 +232,8 @@ def test_choice_to_hard_and_submit_report(
     assert report["unit_stage"] == "기본 이해"
     assert report["concepts"][0]["misconceptions"] == ["한쪽에만 연산"]
     assert "unit_score" not in report and "concept_id" not in report["concepts"][0]
+    # Plan #66 F4: the concept names its questions (stage 1 then stage 2).
+    assert report["concepts"][0]["item_ids"] == [item_id, hard_id]
     assert ai.report_calls == 1
     assert tc.get(f"/diagnoses/{did}/report", headers=headers).status_code == 200
     assert ai.report_calls == 1
@@ -329,6 +331,28 @@ def test_report_failure_and_access(
     assert (
         tc.post(f"/diagnoses/{did}/stages/2/submit", headers=headers).status_code == 404
     )
+
+
+def test_report_item_ids_are_the_users_own_and_hidden_from_others(
+    setup: tuple[TestClient, dict[str, str], RichRepo, TrackingAI],
+) -> None:
+    tc, headers, repo, _ = setup
+    repo.has_hard = False
+    did, item_id = start(tc, headers)
+    tc.put(
+        f"/diagnoses/{did}/items/{item_id}/answer",
+        headers=headers,
+        json={"selected_choice": 1},
+    )
+    tc.post(f"/diagnoses/{did}/stages/1/submit", headers=headers)
+    report = tc.get(f"/diagnoses/{did}/report", headers=headers).json()
+    items = tc.get(f"/diagnoses/{did}", headers=headers).json()["items"]
+    assert report["concepts"][0]["item_ids"] == [item["id"] for item in items]
+    # Another user's diagnosis: neither the report nor its items are read.
+    repo.rows[UUID(did)].user_id = uuid4()
+    response = tc.get(f"/diagnoses/{did}/report", headers=headers)
+    assert response.status_code == 404
+    assert "item_ids" not in response.text
 
 
 def test_start_does_not_call_ai(

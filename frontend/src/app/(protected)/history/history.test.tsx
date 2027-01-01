@@ -603,9 +603,10 @@ test("진단 화면은 공통 머리말에서 지난 기록으로 이동한다",
     screen.getAllByRole("link", { name: "지난 기록" })[0].getAttribute("href"),
   ).toBe("/history");
   expect(screen.getAllByRole("link", { name: "지난 기록" })).toHaveLength(2);
-  expect(
-    screen.getByRole("link", { name: "단원 선택으로" }).getAttribute("href"),
-  ).toBe("/");
+  // Report F24 (plan #66): not known yet where it came from, so the way
+  // back keeps its row and says nothing until the diagnosis arrives.
+  expect(screen.queryByRole("link", { name: "단원 선택으로" })).toBeNull();
+  expect(document.querySelector(".sv-back-pending")).toBeTruthy();
 });
 
 const report: Diagnosis = {
@@ -619,14 +620,14 @@ const report: Diagnosis = {
 };
 
 test.each([
-  [report, "중1 · 12월 31일 오전 11:29에 시작 · 완료"],
+  [report, "중1 · 3단원 · 12월 31일 오전 11:29에 시작 · 완료"],
   [
     { ...report, status: "aborted", abort_reason: "stopped" },
-    "중1 · 12월 31일 오전 11:29에 시작 · 완료 · 심화 일부만 풀었어요",
+    "중1 · 3단원 · 12월 31일 오전 11:29에 시작 · 완료 · 심화 일부만 풀었어요",
   ],
   [
     { ...report, status: "aborted", abort_reason: "expired" },
-    "중1 · 12월 31일 오전 11:29에 시작 · 기간이 지나 끝났어요",
+    "중1 · 3단원 · 12월 31일 오전 11:29에 시작 · 기간이 지나 끝났어요",
   ],
 ] as [Diagnosis, string][])(
   "다시 연 리포트는 맨 위에서 열리고 제목에 포커스하며 날짜와 끝난 방식을 보인다 (%#)",
@@ -637,9 +638,10 @@ test.each([
     render(<DiagnosisView id="r1" />);
     const title = await screen.findByRole("heading", {
       level: 1,
-      name: "3. 문자의 사용과 식",
+      name: "이해도 리포트",
     });
-    expect(screen.getByText(line)).toBeTruthy();
+    // Re-critique F18: the line's end is one group (spans inside).
+    expect(document.querySelector(".rp-name p")?.textContent).toBe(line);
     await waitFor(() => expect(document.activeElement).toBe(title));
     expect(scrollTo).toHaveBeenCalledWith(0, 0);
     expect(document.title).toBe("문자의 사용과 식 리포트 · 수학 개념 체커");
@@ -685,7 +687,7 @@ test("끝난 진단은 메뉴에서 지난 기록이 현재 구역이고 지난 
   );
   // Opened from the list: "← 지난 기록" even while loading.
   const back = backLink("지난 기록");
-  await screen.findByRole("heading", { level: 1, name: "3. 문자의 사용과 식" });
+  await screen.findByRole("heading", { level: 1, name: "이해도 리포트" });
   expect(current("지난 기록")).toBe("page");
   expect(current("학습하기")).toBeNull();
   expect(tab("지난 기록")).toBe("page");

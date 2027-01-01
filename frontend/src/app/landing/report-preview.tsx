@@ -24,7 +24,6 @@ export default function ReportPreview() {
         </HStack>
         <ReportSummary
           report={sampleReport}
-          preview
           previewIllustration={
             <Image
               className="sample-illustration"

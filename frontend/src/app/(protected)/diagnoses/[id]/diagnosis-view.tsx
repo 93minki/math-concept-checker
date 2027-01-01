@@ -190,6 +190,12 @@ export default function DiagnosisView({ id }: { id: string }) {
       (diagnosis.status === "aborted" &&
         diagnosis.stage1_submitted_at !== null));
   const reports = useReportDialog();
+  /**
+   * Solved in this page (a stage was open when it loaded): once finished,
+   * the report belongs to 학습하기 and its way back is 단원 선택으로 (plan
+   * #66 F1).
+   */
+  const [solvedHere, setSolvedHere] = useState(false);
   /** The `?item=` question ("내 신고" links to it), shown once (plan #60). */
   const [focusItem, setFocusItem] = useState<number | null>(null);
   const writable = useRef(false);
@@ -215,6 +221,7 @@ export default function DiagnosisView({ id }: { id: string }) {
       closedRef.current = false;
       setClosed(false);
       writable.current = data.status === "stage1" || data.status === "stage2";
+      if (writable.current) setSolvedHere(true);
       const activeItems = data.items.filter(
         (item) => item.stage === (data.status === "stage2" ? 2 : 1),
       );
@@ -281,7 +288,7 @@ export default function DiagnosisView({ id }: { id: string }) {
     };
   }, [tabTitle]);
   // Re-critique F5: the menu shows where this page belongs.
-  const past = diagnosis ? readonly : cameFromHistory(id);
+  const past = diagnosis ? readonly && !solvedHere : cameFromHistory(id);
   const fromReports = cameFromReports(id);
   const section = fromReports
     ? "reports"
@@ -771,7 +778,13 @@ export default function DiagnosisView({ id }: { id: string }) {
     solving ||
     !!afterSend ||
     (!diagnosis && !loadFailure && !past && !fromReports);
-  const back = fromReports ? (
+  // F24: loading with no known origin, the link waits instead of saying
+  // "단원 선택으로" and then changing.
+  const originKnown = !!diagnosis || past || fromReports || !!loadFailure;
+  const from = fromReports ? "reports" : past ? "history" : "submit";
+  const back = !originKnown ? (
+    <span className="sv-back-pending" aria-hidden="true" />
+  ) : fromReports ? (
     <BackLink
       href="/reports"
       label="내 신고"
@@ -825,7 +838,7 @@ export default function DiagnosisView({ id }: { id: string }) {
         )}
         {diagnosis && !loadFailure && (
           <>
-            {readonly && (
+            {readonly && !finished && (
               <div className="report-head">
                 <h1 tabIndex={-1}>
                   {diagnosis.unit.number}. {diagnosis.unit.name}
@@ -861,7 +874,11 @@ export default function DiagnosisView({ id }: { id: string }) {
               />
             )}
             {finished && (
-              <ReportView diagnosis={diagnosis} focusItem={focusItem} />
+              <ReportView
+                diagnosis={diagnosis}
+                focusItem={focusItem}
+                from={from}
+              />
             )}
             {solving && (passed || (item && answer)) && (
               <div className="sv-cols">

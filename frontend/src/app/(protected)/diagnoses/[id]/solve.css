@@ -31,6 +31,11 @@
 .sv-back svg {
   flex: none;
 }
+/* Report F24 (plan #66): while it loads, the way back keeps its row but
+   says nothing until the page knows where the student came from. */
+.sv-back-pending {
+  min-height: var(--size-element-lg);
+}
 
 /* ---- One column (user decision 2027-01-01, layout B of
    experiments/solve-steps-mockups): the number card is gone, so on wide
@@ -149,8 +154,9 @@
   }
 }
 /* F23: no box inside the box. The body sits on the sheet, so figures'
-   white background matches it (F22). */
-.problem-sheet.sv-sheet .question {
+   white background matches it (F22). The report's sheet is the same
+   (report re-critique F28). */
+.problem-sheet:is(.sv-sheet, .rp-sheet) .question {
   border: 0;
   border-radius: 0;
   /* Keeps the 0.4em above and below: the body still hides vertical
@@ -160,7 +166,7 @@
   font-size: 1.0625rem;
   line-height: 1.7;
 }
-.problem-sheet.sv-sheet .question .figure {
+.problem-sheet:is(.sv-sheet, .rp-sheet) .question .figure {
   margin-top: var(--spacing-3);
 }
 .problem-sheet.sv-sheet .choice-area {
@@ -945,7 +951,7 @@ li[data-current][data-state="error"] .st-seg {
     padding: 16px;
     gap: var(--spacing-3);
   }
-  .problem-sheet.sv-sheet .question {
+  .problem-sheet:is(.sv-sheet, .rp-sheet) .question {
     font-size: 1rem;
     line-height: 1.65;
   }

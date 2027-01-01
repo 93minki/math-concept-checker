@@ -75,6 +75,7 @@ export const sampleReport: Report = {
       name === distinction
         ? ["문자가 들어 있으면 모두 방정식이라고 생각했을 수 있어요."]
         : [],
+    item_ids: [],
   })),
   text: {
     not_understood: "",

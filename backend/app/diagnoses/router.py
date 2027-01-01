@@ -436,7 +436,7 @@ def get_report(diagnosis_id: UUID, user: User, repo: Repo, ai: AI) -> dict[str, 
         report = repo.report(user.id, diagnosis.id) or create_report(
             repo, ai, diagnosis, user.id
         )
-        return public_report(repo, report)
+        return public_report(repo, report, user.id, diagnosis.id)
     except AnswersChanged as exc:
         raise HTTPException(
             status_code=409, detail={"code": "answers_changed"}

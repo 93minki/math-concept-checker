@@ -770,6 +770,7 @@ const report = {
       deep_not_attempted: false,
       deep_not_measured: true,
       misconceptions: ["한쪽에만 $x$를 더했을 수 있어요"],
+      item_ids: [1, 2],
     },
   ],
   text: {
@@ -844,11 +845,11 @@ test("보기와 선택한 답의 표를 번호와 함께 표시한다", async ()
   ).not.toContain("1.");
   expect(result.container.querySelectorAll(".problem-table")).toHaveLength(1);
   expect(result.container.querySelectorAll(".figure")).toHaveLength(1);
+  // Plan #66 F5: the chosen right answer says so in sight too.
   const matching = result.container.querySelector(".report-choice-correct");
-  expect(matching?.querySelector(".visually-hidden")?.textContent).toBe(
-    "내 답 · 정답",
+  expect(matching?.querySelector(".report-choice-label")?.textContent).toBe(
+    "✓ 내 답 · 정답",
   );
-  expect(matching?.querySelector(".report-choice-label")).toBeNull();
 });
 
 test("글 보기 전부와 내 답 및 정답을 번호와 내용으로 표시한다", async () => {
@@ -884,47 +885,67 @@ test("완료된 진단은 리포트와 문제별 결과를 표시한다", async 
   mocks.getReport.mockResolvedValue(report);
   render(<DiagnosisView id="d" />);
   expect(
-    await screen.findByRole("heading", { name: "이해도 리포트" }),
+    await screen.findByRole("heading", { level: 1, name: "이해도 리포트" }),
   ).toBeTruthy();
+  expect(
+    await screen.findByRole("heading", {
+      level: 2,
+      name: "문자와 식, 기본은 이해했어요",
+    }),
+  ).toBeTruthy();
+  // One question at a time across 기본 and 심화 (plan #66 F4, F19).
   expect(screen.getByRole("heading", { name: "기본 문제 1번" })).toBeTruthy();
   expect(screen.queryByRole("heading", { name: "기본 문제 2번" })).toBeNull();
-  expect(screen.getByRole("heading", { name: "심화 문제 1번" })).toBeTruthy();
-  const basic = screen
-    .getByRole("heading", { name: "기본 문제" })
-    .closest("section")!;
-  const deep = screen
-    .getByRole("heading", { name: "심화 문제" })
-    .closest("section")!;
-  expect(within(basic).getByText("1 / 2").getAttribute("aria-live")).toBe(
-    "polite",
-  );
-  expect(
-    within(basic)
-      .getByRole("button", { name: "이전 문제" })
-      .getAttribute("aria-disabled"),
-  ).toBe("true");
-  expect(
-    within(deep)
-      .getByRole("button", { name: "다음 문제" })
-      .getAttribute("aria-disabled"),
-  ).toBe("true");
-  expect(
-    await screen.findByText("심화 문제는 아직 준비 중이에요"),
-  ).toBeTruthy();
-  expect(screen.getByText("등식을 살펴봐요")).toBeTruthy();
+  expect(screen.queryByRole("button", { name: "이전 문제" })).toBeNull();
+  expect(screen.getByText("심화 문제는 아직 준비 중이에요")).toBeTruthy();
   expect(screen.getByText("맞았어요")).toBeTruthy();
-  expect(screen.getByText("풀지 않은 문제")).toBeTruthy();
-  fireEvent.click(within(basic).getByRole("button", { name: "다음 문제" }));
-  expect(within(basic).getByText("2 / 2")).toBeTruthy();
+  fireEvent.click(screen.getByRole("button", { name: "다음 문제" }));
   expect(screen.getByRole("heading", { name: "기본 문제 2번" })).toBeTruthy();
-  expect(
-    within(basic)
-      .getByRole("button", { name: "다음 문제" })
-      .getAttribute("aria-disabled"),
-  ).toBe("true");
-  fireEvent.click(within(basic).getByRole("button", { name: "이전 문제" }));
-  expect(screen.getByRole("heading", { name: "기본 문제 1번" })).toBeTruthy();
+  expect(screen.getByText("풀지 않은 문제")).toBeTruthy();
+  fireEvent.click(screen.getByRole("button", { name: "다음 문제" }));
+  expect(screen.getByRole("heading", { name: "심화 문제 1번" })).toBeTruthy();
+  expect(screen.queryByRole("button", { name: "다음 문제" })).toBeNull();
+  fireEvent.click(screen.getByRole("button", { name: "이전 문제" }));
+  expect(screen.getByRole("heading", { name: "기본 문제 2번" })).toBeTruthy();
   expect(screen.queryByText(/\d+\s*(점|%)/)).toBeNull();
+});
+
+test("뒤로 링크와 메뉴 구역: 제출 직후는 단원 선택으로, 다시 열면 지난 기록 (F1, F24)", async () => {
+  const scrollTo = vi.spyOn(window, "scrollTo").mockImplementation(() => {});
+  mocks.getDiagnosis
+    .mockResolvedValueOnce({ ...diagnosis, items: [diagnosis.items[0]] })
+    .mockResolvedValue({ ...completed, items: [completed.items[0]] });
+  mocks.submitStage.mockResolvedValue({
+    status: "completed",
+    report_ready: true,
+  });
+  mocks.getReport.mockResolvedValue(report);
+  render(<DiagnosisView id="d" />);
+  fireEvent.click(await screen.findByRole("radio", { name: /하나/ }));
+  fireEvent.click(await screen.findByRole("button", { name: "제출하기" }));
+  fireEvent.click(screen.getByRole("button", { name: "제출할게요" }));
+  const end = await screen.findByRole("region", { name: "리포트 끝" });
+  expect(
+    screen.getByRole("link", { name: "단원 선택으로" }).getAttribute("href"),
+  ).toBe("/");
+  expect(screen.queryByRole("link", { name: "지난 기록" })).toBeNull();
+  expect(
+    within(end)
+      .getByRole("link", { name: "지난 기록 보기" })
+      .getAttribute("href"),
+  ).toBe("/history");
+  cleanup();
+  // Opened again (no solving in this page): the history rules.
+  mocks.getDiagnosis.mockResolvedValue(completed);
+  render(<DiagnosisView id="d" />);
+  const again = await screen.findByRole("region", { name: "리포트 끝" });
+  expect(
+    screen.getByRole("link", { name: "지난 기록" }).getAttribute("href"),
+  ).toBe("/history");
+  expect(
+    within(again).getByRole("link", { name: "지난 기록으로" }),
+  ).toBeTruthy();
+  scrollTo.mockRestore();
 });
 
 test("내 신고의 ?item=은 끝난 진단에서 그 문항을 펼치고 포커스한다", async () => {
@@ -1046,7 +1067,11 @@ test("리포트 오류 후 다시 불러올 수 있다", async () => {
     .mockResolvedValueOnce(report);
   render(<DiagnosisView id="d" />);
   fireEvent.click(await screen.findByRole("button", { name: "다시 시도" }));
-  expect(await screen.findByText("등식을 살펴봐요")).toBeTruthy();
+  expect(
+    await screen.findByRole("heading", {
+      name: "문자와 식, 기본은 이해했어요",
+    }),
+  ).toBeTruthy();
   expect(mocks.getReport).toHaveBeenCalledTimes(2);
 });
 
@@ -1085,7 +1110,11 @@ test("심화 제출 중 입력을 막고 완료되면 리포트를 연다", asyn
     true,
   );
   resolveSubmit({ status: "completed", report_ready: true });
-  expect(await screen.findByText("등식을 살펴봐요")).toBeTruthy();
+  expect(
+    await screen.findByRole("heading", {
+      name: "문자와 식, 기본은 이해했어요",
+    }),
+  ).toBeTruthy();
   expect(mocks.submitStage).toHaveBeenCalledWith("d", 2, expect.anything());
 });
 
@@ -1113,7 +1142,9 @@ test("2단계 중단 리포트 생성 뒤 갱신된 문제 결과를 보여 준�
   mocks.getReport.mockResolvedValue(report);
   render(<DiagnosisView id="d" />);
   expect(await screen.findByText("맞았어요")).toBeTruthy();
-  expect(screen.getByText(/ · 기간이 지나 끝났어요$/)).toBeTruthy();
+  expect(document.querySelector(".rp-name p")?.textContent).toMatch(
+    / · 기간이 지나 끝났어요$/,
+  );
 });
 
 test("그림 보기는 선택 가능한 2열 배치 영역에 표시한다", async () => {
@@ -1304,9 +1335,11 @@ test("2단계에서 확인 후 직접 끝내고 리포트로 이동한다", asyn
   await waitFor(() => expect(document.activeElement).toBe(keep));
   fireEvent.click(within(dialog).getByRole("button", { name: "리포트 보기" }));
   await waitFor(() => expect(mocks.stopStage2).toHaveBeenCalledWith("d"));
-  expect(
-    await screen.findByText(/ · 완료 · 심화 일부만 풀었어요$/),
-  ).toBeTruthy();
+  await waitFor(() =>
+    expect(document.querySelector(".rp-name p")?.textContent).toMatch(
+      / · 완료 · 심화 일부만 풀었어요$/,
+    ),
+  );
 });
 
 test("처음 학년은 이 기기에서 마지막에 고른 학년, 없으면 진행 중인 학년이다", async () => {
@@ -1750,7 +1783,7 @@ test("제출해 끝나면 맨 위에서 리포트 제목에 포커스한다 (F6)
   fireEvent.click(screen.getByRole("button", { name: "제출할게요" }));
   const heading = await screen.findByRole("heading", {
     level: 1,
-    name: "1. 문자와 식",
+    name: "이해도 리포트",
   });
   await waitFor(() => expect(document.activeElement).toBe(heading));
   expect(scrollTo).toHaveBeenCalledWith(0, 0);

@@ -243,10 +243,20 @@ test("진단을 이어 풀고 리포트를 확인한 뒤 다른 변형을 받는
     page.getByRole("heading", { name: "문제별 결과" }),
   ).toBeVisible();
   await noHorizontalOverflow(page);
-  const nextSteps = page
-    .getByRole("heading", { name: "다음 학습 방향" })
-    .locator("xpath=following-sibling::p[1]");
-  const text = await nextSteps.innerText();
+  // Plan #66 F1: just submitted, the way back is 단원 선택으로 and the
+  // page ends with the next thing to do.
+  await expect(page.locator("a.sv-back")).toHaveText("단원 선택으로");
+  await expect(
+    page
+      .getByRole("region", { name: "리포트 끝" })
+      .getByRole("link", { name: "다음 단원 고르기" }),
+  ).toBeVisible();
+  // One paragraph, or numbered steps (F9).
+  const nextSteps = page.locator(".rp-next");
+  // textContent, the same reading toHaveText compares (innerText adds the
+  // heading's line breaks, so the same text failed after the reload).
+  const text = (await nextSteps.textContent()) ?? "";
+  expect(text.length).toBeGreaterThan(0);
   await page.reload();
   await expect(nextSteps).toHaveText(text);
   // F-10: the finished diagnosis is in the history list and reopens with its

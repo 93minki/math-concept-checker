@@ -355,13 +355,27 @@ def create_report(
     return saved
 
 
-def public_report(repo: DiagnosesRepository, report: ReportRow) -> dict[str, object]:
+def public_report(
+    repo: DiagnosesRepository, report: ReportRow, user_id: UUID, diagnosis_id: UUID
+) -> dict[str, object]:
     misconceptions = {m.id: m.content for m in repo.misconceptions()}
+    # Each concept names its questions (diagnosis item IDs, already public in
+    # GET /diagnoses/{id}), so the report links a concept to the questions it
+    # was measured by (plan #66 F4). The concept ID itself stays server-side.
+    concept_of = {a.id: a.concept_id for a in repo.assessments()}
+    item_ids: dict[str, list[int]] = {}
+    for item in sorted(
+        repo.items(user_id, diagnosis_id), key=lambda i: (i.stage, i.position)
+    ):
+        measured = concept_of.get(item.assessment_item_id)
+        if measured is not None:
+            item_ids.setdefault(measured, []).append(item.id)
     concepts: list[dict[str, object]] = []
     for concept in report.concepts:
         ids = concept["misconception_ids"]
         if not isinstance(ids, list) or not all(isinstance(mid, str) for mid in ids):
             raise ValueError("Invalid report")
+        concept_id = concept.get("concept_id")
         concepts.append(
             {
                 key: concept[key]
@@ -373,6 +387,11 @@ def public_report(repo: DiagnosesRepository, report: ReportRow) -> dict[str, obj
                     "deep_not_measured",
                 )
             }
-            | {"misconceptions": [misconceptions[mid] for mid in ids]}
+            | {
+                "misconceptions": [misconceptions[mid] for mid in ids],
+                "item_ids": item_ids.get(concept_id, [])
+                if isinstance(concept_id, str)
+                else [],
+            }
         )
     return {"unit_stage": report.unit_stage, "concepts": concepts, "text": report.text}

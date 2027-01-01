@@ -93,3 +93,23 @@ export const AlertTinyIcon = () => (
     <path d="M12 19.5v.5" />
   </Icon>
 );
+/** A result mark on the report (plan #66): ✓ right, ✗ wrong, – not answered. */
+export const ResultMark = ({
+  kind,
+  size = 16,
+  stroke = 2.6,
+}: {
+  kind: "ok" | "bad" | "none";
+  size?: number;
+  stroke?: number;
+}) => (
+  <Icon size={size} stroke={stroke}>
+    {kind === "ok" ? (
+      <path d="m5 12.5 4.5 4.5L19 7.5" />
+    ) : kind === "bad" ? (
+      <path d="M7 7l10 10M17 7 7 17" />
+    ) : (
+      <path d="M7 12h10" />
+    )}
+  </Icon>
+);
