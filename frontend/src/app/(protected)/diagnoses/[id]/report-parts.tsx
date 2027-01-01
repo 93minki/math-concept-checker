@@ -342,20 +342,19 @@ export function ConceptList({
 
 /**
  * The main buttons (F1, re-critique F2): to review the first wrong
- * question when the stage says to look again, else the next unit.
+ * question when the stage says to look again, else the next unit. Only at
+ * the page's end: the report is read top to bottom, and the results are
+ * just below the summary (user decision 2027-01-01).
  */
 function EndActions({
   first,
   onReview,
-  onResults,
   back,
 }: {
   first: "review" | "next";
   onReview: () => void;
-  /** The summary's end: "문제별 결과 보기" second. */
-  onResults?: () => void;
-  /** The page's end: the way back last. */
-  back?: { href: string; label: string };
+  /** The way back, last. */
+  back: { href: string; label: string };
 }) {
   return (
     <div className="rp-actions">
@@ -377,12 +376,9 @@ function EndActions({
             size="lg"
             href="/"
           />
-          {onResults && (
-            <Button label="문제별 결과 보기" size="lg" onClick={onResults} />
-          )}
         </>
       )}
-      {back && <Button label={back.label} size="lg" href={back.href} />}
+      <Button label={back.label} size="lg" href={back.href} />
     </div>
   );
 }
@@ -392,22 +388,12 @@ function EndActions({
  * misconceptions are shown in their concepts only, so the AI's paragraphs
  * about what was missed and what was confused are folded into one
  * "자세한 설명" (still there, F-08), and only the next steps stay open.
+ * No buttons here: they are at the page's end only (user decision
+ * 2027-01-01).
  */
-export function ReportSide({
-  report,
-  wrong,
-  onReview,
-  onResults,
-}: {
-  report: Report;
-  /** How many questions were wrong (re-critique F2). */
-  wrong: number;
-  onReview: () => void;
-  onResults: () => void;
-}) {
+export function ReportSide({ report }: { report: Report }) {
   const shown = shownSections(report);
   const { notes, steps } = nextSteps(report.text.next_steps);
-  const plan = closingPlan(report.unit_stage, wrong);
   return (
     <div className="rp-side">
       {shown.nextSteps && (
@@ -463,11 +449,6 @@ export function ReportSide({
           )}
         </details>
       )}
-      <EndActions
-        first={plan.first}
-        onReview={onReview}
-        onResults={onResults}
-      />
     </div>
   );
 }

@@ -374,12 +374,7 @@ export function ReportScreen({
             onPick={onPick}
             onResults={onResults}
           />
-          <ReportSide
-            report={report}
-            wrong={bad}
-            onReview={review}
-            onResults={onResults}
-          />
+          <ReportSide report={report} />
         </div>
       )}
       {current && !(busy && quiet) && (

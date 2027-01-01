@@ -466,9 +466,12 @@ test("아직 이해 못 함이면 틀린 문제부터 다시 보기가 주 버�
     "다음 단원 고르기",
     "지난 기록으로",
   ]);
-  // The summary's end follows the same rule.
-  const side = document.querySelector(".rp-side .rp-actions")!;
-  expect(side.firstElementChild?.textContent).toBe("틀린 문제부터 다시 보기");
+  // Only at the page's end: the summary has no buttons (user decision
+  // 2027-01-01).
+  expect(document.querySelector(".rp-side .rp-actions")).toBeNull();
+  expect(
+    screen.getAllByRole("button", { name: "틀린 문제부터 다시 보기" }),
+  ).toHaveLength(1);
   fireEvent.click(screen.getByRole("button", { name: "다음 문제" }));
   fireEvent.click(
     within(end).getByRole("button", { name: "틀린 문제부터 다시 보기" }),
