@@ -193,3 +193,23 @@ test("학생의 역할 확인은 403 없이 200으로 끝난다", async () => {
   expect(getMyRole).toHaveBeenCalledTimes(1);
   expect(nav.replace).not.toHaveBeenCalled();
 });
+
+test("폰 탭 바는 본문 뒤에 있어 Tab이 본문을 먼저 지난다 (계획 #64 F28)", async () => {
+  mockPath.value = "/";
+  const { container } = render(
+    await ProtectedLayout({ children: <main>본문</main> }),
+  );
+  const main = await screen.findByRole("main");
+  const tabbar = container.querySelector(".phone-tabbar") as HTMLElement;
+  const header = container.querySelector(".protected-header") as HTMLElement;
+  expect(
+    main.compareDocumentPosition(tabbar) & Node.DOCUMENT_POSITION_FOLLOWING,
+  ).toBeTruthy();
+  // The brand header and the skip link still come before the body.
+  expect(
+    header.compareDocumentPosition(main) & Node.DOCUMENT_POSITION_FOLLOWING,
+  ).toBeTruthy();
+  expect(container.querySelector(".protected-layout")?.lastElementChild).toBe(
+    tabbar,
+  );
+});

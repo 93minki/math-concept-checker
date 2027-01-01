@@ -1,0 +1,967 @@
+/* 풀이 화면 (F-06, plan #64, mockup experiments/solve-mockups/solve.html).
+   App tokens outside the problem sheet; fixed light colors inside it
+   (DESIGN.md "문제 판은 Astryx 밖"). */
+
+.sv {
+  display: grid;
+  align-content: start;
+  gap: var(--spacing-4);
+  min-width: 0;
+  word-break: keep-all;
+  overflow-wrap: anywhere;
+  container-type: inline-size;
+}
+.sv-solving {
+  gap: var(--spacing-3);
+}
+
+/* ---- Back link: a 44px row (F27), a drawn arrow instead of "←" ---- */
+.sv-back {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  justify-self: start;
+  min-height: var(--size-element-lg);
+  padding-inline-end: var(--spacing-2);
+  color: var(--color-text-accent);
+  font-weight: 600;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.sv-back svg {
+  flex: none;
+}
+
+/* ---- One column (user decision 2027-01-01, layout B of
+   experiments/solve-steps-mockups): the number card is gone, so on wide
+   screens the screen is one column of about 760px in the middle of the
+   page. Phones take the whole width. ---- */
+.protected-content > .study-page > .sv-solving {
+  width: 100%;
+  max-width: 47.5rem;
+  justify-self: center;
+}
+.sv-cols {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  min-width: 0;
+}
+.sv-main {
+  display: grid;
+  align-content: start;
+  gap: var(--spacing-4);
+  min-width: 0;
+}
+
+/* ---- The way back and the unit name (h1). Wide screens: two lines, as
+   the mockup. Phones: one row (re-critique F1), see the phone block. ---- */
+.sv-top {
+  display: grid;
+  justify-items: start;
+  gap: var(--spacing-1);
+  min-width: 0;
+}
+.study-page .sv-unit {
+  color: var(--color-text-primary);
+  font-size: 0.9375rem;
+  font-weight: 600;
+  line-height: 1.4;
+}
+
+/* ---- Header: the question leads, no card. Not sticky on phones
+   (F17). ---- */
+.sv-head {
+  display: grid;
+  gap: var(--spacing-2);
+  min-width: 0;
+}
+.sv-title-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--spacing-2);
+  min-width: 0;
+}
+.sv-title-row h2 {
+  font-size: 1.625rem;
+  font-weight: 700;
+  line-height: 1.3;
+  letter-spacing: -0.01em;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.sv-of {
+  color: var(--color-text-secondary);
+  font-weight: 500;
+}
+.sv-title-row .astryx-button {
+  flex: none;
+}
+@media (max-width: 599px) {
+  .sv-title-row h2 {
+    font-size: 1.375rem;
+  }
+}
+
+/* The save state, left of the count under the step bar (re-critique F1:
+   it was an empty row in the sheet). The count is right-aligned after it,
+   so words coming and going move only themselves. */
+.sv-status {
+  flex: none;
+  display: inline-flex;
+  justify-content: flex-end;
+  min-width: 0;
+  color: var(--color-text-secondary);
+  font-size: 0.875rem;
+  line-height: 20px;
+  white-space: nowrap;
+}
+
+/* Quota 0 (F24): one always-visible line, the screen's one tinted strip. */
+.sv-quota {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--spacing-2);
+  padding: 10px var(--spacing-3);
+  border-radius: var(--radius-element);
+  background: var(--color-accent-muted);
+  color: var(--color-text-primary);
+  font-size: 0.9375rem;
+  line-height: 1.5;
+}
+.sv-quota svg {
+  flex: none;
+  margin-top: 2px;
+  color: var(--color-icon-accent);
+}
+
+/* ---------- Problem sheet (fixed colors; dark mode keeps a white sheet) ---- */
+.study-page .problem-sheet.sv-sheet {
+  display: grid;
+  gap: var(--spacing-4);
+  padding: 20px;
+  border: 1px solid light-dark(#cfcdd8, #2c2b38);
+  box-shadow: 0 1px 2px #0000000f;
+}
+@container (min-width: 37.5rem) {
+  .study-page .problem-sheet.sv-sheet {
+    padding: 24px;
+  }
+}
+/* F23: no box inside the box. The body sits on the sheet, so figures'
+   white background matches it (F22). */
+.problem-sheet.sv-sheet .question {
+  border: 0;
+  border-radius: 0;
+  /* Keeps the 0.4em above and below: the body still hides vertical
+     overflow, so a tall \dfrac was cut without it (dev run 2027-01-01). */
+  padding: 0.4em 0;
+  background: none;
+  font-size: 1.0625rem;
+  line-height: 1.7;
+}
+.problem-sheet.sv-sheet .question .figure {
+  margin-top: var(--spacing-3);
+}
+.problem-sheet.sv-sheet .choice-area {
+  margin-top: 0;
+}
+.problem-sheet.sv-sheet .choice-area > fieldset.stack {
+  gap: 10px;
+}
+.problem-sheet.sv-sheet .choice {
+  min-height: 48px;
+  padding: 8px 12px;
+  border: 1px solid #8f8d99;
+  background: #fff;
+  transition:
+    background-color 120ms ease-out,
+    border-color 120ms ease-out;
+}
+.problem-sheet.sv-sheet .choice:hover {
+  border-color: #6744c5;
+}
+/* F9: the chosen answer, 2px border and a filled number (globals.css holds
+   the purple). */
+.problem-sheet.sv-sheet .choice:is(:has(input:checked), [data-selected]) {
+  border-width: 2px;
+  padding: 7px 11px;
+}
+.problem-sheet.sv-sheet
+  .choice:is(:has(input:checked), [data-selected])
+  .choice-number {
+  font-weight: 700;
+}
+.problem-sheet.sv-sheet .choice:has(input:focus-visible) {
+  outline: 3px solid #6744c5;
+  outline-offset: 2px;
+}
+.problem-sheet.sv-sheet .choice-number {
+  border-color: #55535f;
+}
+.problem-sheet.sv-sheet fieldset:disabled .choice {
+  cursor: default;
+}
+.problem-sheet.sv-sheet fieldset:disabled .choice:hover {
+  border-color: #8f8d99;
+}
+
+/* F21: on phones a choice with a figure puts its number above it, so the
+   figure gets the choice's whole width and its labels stay readable. */
+@media (max-width: 599px) {
+  .problem-sheet.sv-sheet .choice-grid .choice {
+    flex-direction: column;
+    gap: 4px;
+    padding: 8px 10px;
+  }
+  .problem-sheet.sv-sheet .choice-grid .choice > .choice-number {
+    margin-top: 0;
+  }
+  .problem-sheet.sv-sheet
+    .choice-grid
+    .choice:is(:has(input:checked), [data-selected]) {
+    padding: 7px 9px;
+  }
+}
+
+.sv-save {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+.sv-save[data-state="error"] {
+  color: var(--app-danger);
+  font-weight: 700;
+}
+.sv-save[data-state="saved"] svg {
+  color: var(--color-icon-success);
+}
+
+/* Written answer inside the sheet: one bundle with the question. */
+.sv-answer {
+  display: grid;
+  gap: var(--spacing-2);
+  padding-top: var(--spacing-4);
+  border-top: 1px solid #e3e1ea;
+}
+.sv-answer label {
+  color: #111;
+  font-weight: 700;
+}
+.study-page .problem-sheet .sv-answer textarea {
+  min-height: 9.5rem;
+  padding: 12px;
+  color: #111;
+  background: #fff;
+  border: 1px solid #8f8d99;
+  border-radius: 8px;
+  box-shadow: none;
+  line-height: 1.6;
+  caret-color: #6744c5;
+}
+.study-page .problem-sheet .sv-answer textarea:focus-visible {
+  outline: 3px solid #6744c5;
+  outline-offset: 1px;
+  border-color: #6744c5;
+}
+.study-page .problem-sheet .sv-answer textarea:disabled {
+  background: #f4f4f6;
+  color: #3d3b46;
+}
+.sv-answer-foot {
+  display: flex;
+  justify-content: flex-end;
+  color: #4d4b57;
+  font-size: 0.875rem;
+  line-height: 1.5;
+  font-variant-numeric: tabular-nums;
+}
+
+/* ---- Save failure / closed diagnosis, right under the sheet (F5). The
+   error takes the app's common [role="alert"] look (globals.css); the
+   closed diagnosis is a neutral card. ---- */
+.sv-alert {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: var(--spacing-1) var(--spacing-2);
+}
+.study-page .sv-alert[role="alert"] {
+  padding: var(--spacing-3) var(--spacing-4);
+}
+.sv-alert > svg {
+  margin-top: 2px;
+}
+.sv-alert-title {
+  font-weight: 700;
+}
+.sv-alert-body {
+  grid-column: 2;
+  display: grid;
+  justify-items: start;
+  gap: var(--spacing-2);
+  font-size: 0.9375rem;
+  line-height: 1.55;
+}
+.study-page .sv-alert.sv-alert-info {
+  padding: var(--spacing-3) var(--spacing-4);
+  border: 1px solid var(--color-border-emphasized);
+  border-radius: var(--radius-container);
+  background: var(--color-background-card);
+}
+.sv-alert-info .sv-alert-body {
+  color: var(--color-text-secondary);
+}
+.sv-alert-info > svg {
+  color: var(--color-icon-secondary);
+}
+/* Text inside the tinted alert takes the alert's color (Astryx p/button
+   colors would win otherwise). */
+.study-page .sv-alert[role="alert"] :is(p, span) {
+  color: inherit;
+}
+.study-page .sv-alert[role="alert"] .astryx-button {
+  border-color: currentColor;
+  background: transparent;
+  color: var(--color-on-error-muted);
+}
+
+/* ---- 이전 · 다음 ---- */
+.sv-actions {
+  display: flex;
+  gap: var(--spacing-3);
+}
+.sv-actions > .astryx-button {
+  flex: 1;
+  min-width: 0;
+}
+/* F26: an off "다음" reads as off — muted surface, not a faded purple. */
+/* Re-critique F10: an off main button in a dialog looks the same. */
+.study-page
+  .sv-actions
+  .astryx-button[aria-disabled="true"][data-variant="primary"],
+.sv-dialog .astryx-button[aria-disabled="true"][data-variant="primary"] {
+  opacity: 1;
+  background: var(--color-background-muted);
+  color: var(--color-text-secondary);
+  box-shadow: none;
+  border: 1px dashed var(--color-border-emphasized);
+}
+.study-page
+  .sv-actions
+  .astryx-button[aria-disabled="true"][data-variant="secondary"] {
+  opacity: 0.55;
+}
+/* One line kept for the hint or the half-way line (re-critique F18), so
+   neither moves what is below. */
+.sv-hint {
+  display: flex;
+  justify-content: flex-end;
+  align-items: center;
+  min-height: 32px;
+  margin-top: calc(var(--spacing-2) * -1);
+  color: var(--color-text-secondary);
+  font-size: 0.875rem;
+  line-height: 1.45;
+  text-align: end;
+}
+/* 개념이's half-way line: neutral (the screen's one tinted part stays the
+   quota strip or the chosen answer), small, no answer and no hint. */
+.sv-cheer {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--color-text-primary);
+}
+.sv-cheer .mascot {
+  flex: none;
+  width: 32px;
+}
+/* Re-critique F14: stage 2's way out is a step below 이전·다음. */
+.sv-main > .sv-stop {
+  justify-self: center;
+  margin-top: calc(var(--spacing-2) * -1);
+}
+.sv-inline-err {
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+  font-size: 0.9375rem;
+  line-height: 1.5;
+}
+.sv-inline-err svg {
+  flex: none;
+  margin-top: 3px;
+}
+.study-page .sv-inline-err[role="alert"] span,
+.sv-dialog .sv-inline-err[role="alert"] span {
+  color: inherit;
+}
+
+/* ---- 칸 진행 막대 (PR #65 follow-up, mockup experiments/solve-steps-
+   mockups/steps.html, user decisions 2027-01-01): one cell per question
+   in the head. Answered / current / not saved / changed elsewhere are
+   told by height and marks as well as color (empty 4px, answered 8px,
+   current 14px + its number above, not saved a hollow red 8px + "!",
+   changed a purple ring above). ---- */
+.sv {
+  /* Re-critique F21: an empty chip's edge reads against the card, 3:1 or
+     more in both themes (the theme's emphasized border was 2.37:1 dark). */
+  --sv-chip-edge: light-dark(
+    var(--color-border-emphasized),
+    color-mix(in srgb, var(--color-text-secondary) 80%, transparent)
+  );
+}
+.st {
+  --st-empty: light-dark(
+    var(--sv-chip-edge),
+    color-mix(
+      in srgb,
+      var(--color-text-secondary) 52%,
+      var(--color-background-body)
+    )
+  );
+  --st-done: light-dark(
+    color-mix(in srgb, var(--color-accent) 74%, var(--color-background-body)),
+    color-mix(in srgb, var(--color-accent) 78%, var(--color-background-body))
+  );
+  --st-now: var(--color-accent);
+  --st-bad: var(--app-danger);
+  position: relative;
+  display: grid;
+  min-width: 0;
+}
+.st-bar {
+  position: relative;
+  display: grid;
+  min-width: 0;
+}
+.st-row {
+  position: relative;
+  display: flex;
+  align-items: center;
+  min-width: 0;
+  /* The cells reach the row's edges; the segments sit 2px in, so the bar's
+     ends line up with the sheet's edges. */
+  margin-inline: -2px;
+}
+.st-steps {
+  flex: 1;
+  display: grid;
+  grid-template-columns: repeat(var(--n), minmax(0, 1fr));
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.study-page .st-step,
+.study-page button.st-step:not([data-astryx-pressable]) {
+  position: relative;
+  display: grid;
+  grid-template-rows: 16px 16px;
+  grid-template-columns: minmax(0, 1fr);
+  align-content: center;
+  justify-items: stretch;
+  width: 100%;
+  min-width: 0;
+  height: 44px;
+  min-height: 44px;
+  padding: 0 2px;
+  border: 0;
+  border-radius: 6px;
+  background: none;
+  color: inherit;
+  font: inherit;
+}
+/* The lane above the segments: the current number, the "not saved" mark,
+   the "changed elsewhere" ring. */
+.st-lane {
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  gap: 2px;
+  min-width: 0;
+  line-height: 0;
+}
+.st-num {
+  color: var(--color-text-accent);
+  font-size: 0.75rem;
+  font-weight: 800;
+  line-height: 14px;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.st-flag[data-k="error"] {
+  margin-bottom: 1px;
+  color: var(--st-bad);
+}
+.st-flag[data-k="changed"] {
+  width: 8px;
+  height: 8px;
+  margin-bottom: 3px;
+  border: 2px solid var(--color-accent);
+  border-radius: 50%;
+}
+li[data-state="error"] .st-num {
+  color: var(--st-bad);
+}
+.st-seg {
+  align-self: center;
+  height: 4px;
+  border-radius: 2px;
+  background: var(--st-empty);
+}
+li[data-state="answered"] .st-seg {
+  height: 8px;
+  border-radius: 3px;
+  background: var(--st-done);
+}
+/* Not saved: a hollow red segment (shape as well as color) plus "!". */
+li[data-state="error"] .st-seg {
+  height: 8px;
+  border-radius: 3px;
+  background: transparent;
+  box-shadow: inset 0 0 0 2px var(--st-bad);
+}
+li[data-current] .st-seg {
+  height: 14px;
+  border-radius: 4px;
+  background: var(--st-now);
+}
+li[data-current][data-state="error"] .st-seg {
+  background: var(--st-bad);
+  box-shadow: none;
+}
+/* Hover / keyboard: the number shows above the cell (direct mode). */
+.st-tip {
+  position: absolute;
+  bottom: calc(100% - 2px);
+  left: 50%;
+  translate: -50% 0;
+  padding: 2px 6px;
+  border-radius: 6px;
+  background: var(--color-text-primary);
+  color: var(--color-background-body);
+  font-size: 0.75rem;
+  font-weight: 700;
+  line-height: 16px;
+  white-space: nowrap;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 120ms ease-out;
+}
+.st[data-mode="direct"] button.st-step:is(:hover, :focus-visible) .st-tip {
+  opacity: 1;
+}
+.st[data-mode="direct"] li:not([data-current]) button.st-step:hover .st-seg {
+  background: var(--st-now);
+}
+.st[data-mode="direct"]
+  li[data-state="error"]:not([data-current])
+  button.st-step:hover
+  .st-seg {
+  background: var(--st-bad);
+  outline: 2px solid var(--st-bad);
+  outline-offset: 1px;
+}
+.study-page .st-step:focus-visible {
+  outline-offset: -1px;
+}
+
+/* Grouped (a cell would be under 44px: phones, 20 questions at 760px):
+   the cells are a picture only and lose the lane (the heading says the
+   number); bar + count are one 44px button that unfolds 44px chips. */
+.st[data-mode="grouped"] .st-steps {
+  margin-inline-end: 28px;
+}
+.study-page .st[data-mode="grouped"] .st-step {
+  grid-template-rows: 14px;
+  height: 14px;
+  min-height: 14px;
+}
+.st[data-mode="grouped"] :is(.st-lane, .st-tip) {
+  display: none;
+}
+.st[data-mode="grouped"] .st-meta {
+  margin-top: 2px;
+}
+.study-page .st button.st-toggle:not([data-astryx-pressable]) {
+  /* 36px of bar and count; the button reaches 4px past both edges for a
+     44px target (nothing else is pressable there). */
+  position: absolute;
+  inset: -4px 0;
+  display: flex;
+  align-items: flex-start;
+  justify-content: flex-end;
+  min-height: 44px;
+  padding: 0;
+  border: 0;
+  border-radius: 6px;
+  background: none;
+  color: var(--color-text-secondary);
+}
+.st-toggle svg {
+  transition: rotate 160ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+.st-toggle[aria-expanded="true"] svg {
+  rotate: 180deg;
+}
+
+.st-meta {
+  display: flex;
+  justify-content: flex-end;
+  align-items: center;
+  gap: var(--spacing-3);
+  min-width: 0;
+  margin-top: -8px;
+}
+.st-count {
+  color: var(--color-text-secondary);
+  font-size: 0.875rem;
+  line-height: 20px;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.st-count strong {
+  color: var(--color-text-primary);
+  font-weight: 700;
+}
+.st-err {
+  color: var(--st-bad);
+  font-weight: 700;
+}
+.st-err::before {
+  content: " · ";
+  color: var(--color-text-secondary);
+  font-weight: 400;
+}
+
+/* The number panel (grouped): 44px chips, answered / current / not saved
+   by shape and marks too; the ones not reachable are dashed, no button. */
+.st-panel {
+  display: grid;
+  gap: var(--spacing-3);
+  margin-top: var(--spacing-2);
+  padding: var(--spacing-3);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-container);
+  background: var(--color-background-card);
+}
+.st-panel[hidden] {
+  display: none;
+}
+.st-panel-note {
+  color: var(--color-text-secondary);
+  font-size: 0.8125rem;
+}
+.sv-chips {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(44px, 1fr));
+  gap: 8px;
+  list-style: none;
+  padding: 0;
+  margin: 0;
+}
+.study-page .sv-chip {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 100%;
+  min-height: 44px;
+  padding: 0;
+  border: 1px solid var(--sv-chip-edge);
+  border-radius: var(--radius-element);
+  background: var(--color-background-card);
+  color: var(--color-text-primary);
+  font: inherit;
+  font-size: 0.9375rem;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  /* Two-digit numbers never break (the page's overflow-wrap: anywhere
+     made the grid item shrink to one digit). */
+  overflow-wrap: normal;
+  white-space: nowrap;
+}
+.study-page button.sv-chip:hover {
+  border-color: var(--color-accent);
+}
+.study-page .sv-chip.st-chip-off {
+  border-style: dashed;
+  color: var(--color-text-secondary);
+  font-weight: 500;
+}
+.sv-chip .sv-mark {
+  position: absolute;
+  top: 3px;
+  right: 3px;
+  display: grid;
+  line-height: 0;
+}
+.study-page .sv-chip[data-state="answered"] {
+  border-color: transparent;
+  background: var(--color-accent-muted);
+  color: var(--color-text-accent);
+}
+.study-page .sv-chip[aria-current="step"] {
+  border: 2px solid var(--color-accent);
+  background: var(--color-accent);
+  color: var(--color-on-accent);
+  font-weight: 800;
+}
+.study-page .sv-chip[data-state="error"] {
+  border: 2px solid var(--app-danger);
+  color: var(--app-danger);
+}
+/* F7: changed in another window — a dashed ring outside the chip, so it
+   is told by shape as well as the words. */
+.study-page .sv-chip[data-changed] {
+  outline: 2px dashed var(--color-accent);
+  outline-offset: 2px;
+}
+.study-page .sv-chip[data-state="error"][aria-current="step"] {
+  background: var(--color-background-card);
+  color: var(--app-danger);
+  box-shadow:
+    inset 0 0 0 2px var(--color-background-card),
+    inset 0 0 0 4px var(--app-danger);
+}
+
+/* The 개념 체크 line from the removed number card, under the buttons. */
+.st-quota {
+  color: var(--color-text-secondary);
+  font-size: 0.875rem;
+  line-height: 1.5;
+}
+.st-quota strong {
+  color: var(--color-text-primary);
+}
+/* A wide column (45rem and more) puts it at the start of the hint's line,
+   so a long question at 1280×800 still needs no scroll (re-critique F23;
+   on its own line it made 33px). The DOM order stays: hint, (stop), quota.
+   `dense` lets the quota fill the hint line's empty start. */
+@container (min-width: 45rem) {
+  .sv-main:has(> .st-quota) {
+    grid-template-columns: auto minmax(0, 1fr);
+    grid-auto-flow: dense;
+  }
+  .sv-main:has(> .st-quota) > * {
+    grid-column: 1 / -1;
+  }
+  /* Only with the quota line: an unscoped column 2 made an implicit second
+     column and split the whole screen in two when there was no quota line
+     (unlimited accounts, real page 2027-01-01). */
+  .sv-main:has(> .st-quota) > .sv-hint {
+    grid-column: 2;
+  }
+  .sv-main:has(> .st-quota) > .st-quota {
+    grid-column: 1;
+    align-self: center;
+    margin-top: calc(var(--spacing-2) * -1);
+  }
+}
+
+/* ---- Stage 1 graded (F10): the one accent moment. The column keeps the
+   height the last question left (min-height from the page), so nothing
+   below or beside it moves; the tint covers only the card's content
+   (re-critique F11), the rest of the column stays plain. ---- */
+.sv-pass {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: center;
+  gap: var(--spacing-5);
+  padding: var(--spacing-6);
+  border-radius: var(--radius-container);
+  background: var(--color-accent-muted);
+}
+.sv-pass .mascot {
+  width: 160px;
+}
+.sv-pass-text {
+  display: grid;
+  justify-items: start;
+  gap: var(--spacing-2);
+}
+.sv-pass h2 {
+  font-size: 1.625rem;
+  font-weight: 800;
+  line-height: 1.3;
+  color: var(--color-text-primary);
+}
+.sv-pass p {
+  color: var(--color-text-primary);
+  line-height: 1.6;
+}
+.sv-pass .sv-pass-sub {
+  color: var(--color-text-secondary);
+  font-size: 0.9375rem;
+}
+.sv-pass .astryx-button {
+  margin-top: var(--spacing-2);
+}
+@container (max-width: 37.49rem) {
+  .sv-pass {
+    grid-template-columns: minmax(0, 1fr);
+    justify-items: center;
+    text-align: center;
+    padding: var(--spacing-5) var(--spacing-4);
+    gap: var(--spacing-3);
+  }
+  .sv-pass .mascot {
+    width: 128px;
+  }
+  .sv-pass-text {
+    justify-items: center;
+  }
+  .sv-pass .astryx-button {
+    width: 100%;
+  }
+}
+
+/* ---- Load failure (F15): the shared StatusScreen inside an alert that
+   is not tinted. ---- */
+.study-page .sv-load-error[role="alert"] {
+  padding: 0;
+  border-radius: 0;
+  background: none;
+  color: inherit;
+}
+
+/* Icons inside Astryx buttons and links. */
+.sv-icon {
+  display: inline-flex;
+}
+
+/* ---------- Dialogs (Astryx Dialog) ---------- */
+/* Re-critique F13: titles break between words, in balanced lines. */
+.sv-dialog .astryx-dialog-header :is(h1, h2, h3) {
+  word-break: keep-all;
+  text-wrap: balance;
+}
+/* F14: one idea per paragraph, apart. */
+.sv-dialog-text {
+  display: grid;
+  gap: var(--spacing-3);
+  line-height: 1.6;
+  word-break: keep-all;
+}
+.sv-dialog-text .sv-quiet {
+  color: var(--color-text-secondary);
+  font-size: 0.9375rem;
+}
+.sv-dialog-foot {
+  display: grid;
+  gap: var(--spacing-3);
+  width: 100%;
+}
+.sv-dialog-foot .sv-inline-err[role="alert"] {
+  padding: var(--spacing-3);
+}
+.sv-dialog-buttons {
+  display: flex;
+  justify-content: flex-end;
+  gap: var(--spacing-2);
+}
+.sv-dialog-buttons .astryx-button {
+  min-width: 7.5rem;
+}
+@media (max-width: 599px) {
+  .sv-dialog-buttons .astryx-button {
+    flex: 1;
+    min-width: 0;
+  }
+}
+/* Grading wait (F2): no close, no buttons; thinking 개념이 + one line. */
+.sv-wait {
+  display: grid;
+  justify-items: center;
+  gap: var(--spacing-2);
+  padding: var(--spacing-4) var(--spacing-2);
+  text-align: center;
+  word-break: keep-all;
+}
+.sv-wait .mascot {
+  width: 132px;
+}
+.sv-wait h2 {
+  font-size: 1.25rem;
+  font-weight: 700;
+  line-height: 1.35;
+}
+.sv-wait p {
+  color: var(--color-text-secondary);
+}
+
+/* F8: what takes focus by script (headings, messages) shows no ring;
+   keyboard focus on controls keeps the global 3px ring. (Beats the global
+   ring's 0,4,2 specificity.) */
+.study-page .sv [tabindex="-1"][tabindex]:focus-visible,
+.sv-dialog [tabindex="-1"][tabindex]:focus-visible {
+  outline: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .st-tip,
+  .st-toggle svg,
+  .problem-sheet.sv-sheet .choice {
+    transition: none;
+  }
+}
+
+/* Phone: the first screen fits the choices and 이전·다음 above the tab
+   bar. */
+@media (max-width: 599px) {
+  /* Re-critique F22: the loading screen keeps this top room too, so the
+     page does not move down when the questions come. */
+  .study-page:has(> .sv-tight) {
+    margin-top: var(--spacing-2);
+  }
+  .sv-solving {
+    gap: var(--spacing-2);
+  }
+  /* The head's gap is 4px so the first screen keeps the choices and
+     이전·다음 (the grouped bar is 36px). */
+  .sv-head:has(.st) {
+    gap: var(--spacing-1);
+  }
+  /* Re-critique F1: the way back and the unit name share one row. */
+  .sv-top {
+    display: flex;
+    align-items: center;
+    gap: var(--spacing-3);
+  }
+  .sv-top > .sv-back {
+    flex: none;
+  }
+  .study-page .sv-unit {
+    min-width: 0;
+    padding-inline-start: var(--spacing-3);
+    border-inline-start: 1px solid var(--color-border-emphasized);
+    color: var(--color-text-secondary);
+    font-size: 0.875rem;
+  }
+  .sv-main {
+    gap: var(--spacing-3);
+  }
+  .study-page .problem-sheet.sv-sheet {
+    padding: 16px;
+    gap: var(--spacing-3);
+  }
+  .problem-sheet.sv-sheet .question {
+    font-size: 1rem;
+    line-height: 1.65;
+  }
+  .problem-sheet.sv-sheet .choice-area > fieldset.stack {
+    gap: 6px;
+  }
+  .problem-sheet.sv-sheet .choice {
+    min-height: 44px;
+  }
+}
+
+/* F17: while the written answer is typed on a phone (the keyboard is up),
+   the fixed tab bar steps aside so it never covers the box or its count.
+   It takes no layout room, so nothing moves. */
+@media (max-width: 899px) {
+  html:has(.sv-answer textarea:focus) .phone-tabbar {
+    visibility: hidden;
+  }
+}

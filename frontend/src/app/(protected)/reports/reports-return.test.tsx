@@ -15,8 +15,19 @@ import {
 } from "@/lib/history-return";
 import { seenStorageKey, setMenuFresh, writeSeenAt } from "@/lib/report-format";
 import type { StudentReport } from "@/lib/reports-api";
-import HomeActions from "../home-actions";
+import HomeActions, { PhoneTabs } from "../home-actions";
 import DiagnosisView from "../diagnoses/[id]/diagnosis-view";
+
+/** The page's own back link (a drawn arrow + the place, plan #64 F27). */
+const queryBackLink = (name: string) =>
+  [...document.querySelectorAll<HTMLAnchorElement>("a.sv-back")].find(
+    (link) => link.textContent === name,
+  ) ?? null;
+const backLink = (name: string) => {
+  const link = queryBackLink(name);
+  if (!link) throw new Error(`뒤로 가기 링크 "${name}"가 없어요`);
+  return link;
+};
 
 // Plan #60 re-critique F2 (a question opened from "내 신고" belongs there)
 // and F7 (the menu's dot for a new result).
@@ -38,7 +49,12 @@ vi.mock("next/navigation", () => {
 });
 vi.mock("@/lib/supabase/client", () => ({
   createClient: () => ({
-    auth: { getSession: async () => ({ data: { session: null } }) },
+    auth: {
+      getSession: async () => ({ data: { session: null } }),
+      onAuthStateChange: () => ({
+        data: { subscription: { unsubscribe: () => {} } },
+      }),
+    },
   }),
 }));
 vi.mock("@/lib/diagnosis-api", async (importOriginal) => ({
@@ -100,13 +116,14 @@ test("내 신고에서 연 진단은 ← 내 신고로 돌아가고 메뉴도 �
   render(
     <>
       <HomeActions />
+      <PhoneTabs />
       <DiagnosisView id="r1" />
     </>,
   );
-  const back = screen.getByRole("link", { name: "← 내 신고" });
+  const back = backLink("내 신고");
   expect(back.getAttribute("href")).toBe("/reports");
   await screen.findByRole("heading", { level: 1, name: "3. 문자의 사용과 식" });
-  expect(screen.queryByRole("link", { name: "← 지난 기록" })).toBeNull();
+  expect(queryBackLink("지난 기록")).toBeNull();
   expect(current(/^내 신고/)).toBe("page");
   expect(current(/^지난 기록/)).toBeNull();
   expect(tab(/^내 신고/)).toBe("page");
@@ -128,12 +145,13 @@ test("새로고침 뒤나 지난 기록에서 열면 원래 규칙이다", async
   render(
     <>
       <HomeActions />
+      <PhoneTabs />
       <DiagnosisView id="r1" />
     </>,
   );
   await screen.findByRole("heading", { level: 1, name: "3. 문자의 사용과 식" });
-  expect(screen.getByRole("link", { name: "← 지난 기록" })).toBeTruthy();
-  expect(screen.queryByRole("link", { name: "← 내 신고" })).toBeNull();
+  expect(backLink("지난 기록")).toBeTruthy();
+  expect(queryBackLink("내 신고")).toBeNull();
   expect(current(/^지난 기록/)).toBe("page");
   expect(current(/^내 신고/)).toBeNull();
 });
@@ -157,7 +175,12 @@ test("새 결과가 있으면 메뉴의 내 신고에 점과 화면 읽기 글�
   mocks.path.current = "/";
   localStorage.setItem(seenStorageKey, "2026-12-30T00:00:00Z");
   mocks.getMyReports.mockResolvedValue([handled("2026-12-31T01:00:00Z")]);
-  render(<HomeActions />);
+  render(
+    <>
+      <HomeActions />
+      <PhoneTabs />
+    </>,
+  );
   await waitFor(() =>
     expect(document.querySelectorAll(".nav-new-dot")).toHaveLength(2),
   );
@@ -173,7 +196,12 @@ test("마지막으로 본 뒤 처리된 것이 없으면 점이 없다", async (
   mocks.path.current = "/";
   localStorage.setItem(seenStorageKey, "2026-12-31T02:00:00Z");
   mocks.getMyReports.mockResolvedValue([handled("2026-12-31T01:00:00Z")]);
-  render(<HomeActions />);
+  render(
+    <>
+      <HomeActions />
+      <PhoneTabs />
+    </>,
+  );
   await waitFor(() => expect(mocks.getMyReports).toHaveBeenCalledTimes(1));
   expect(document.querySelectorAll(".nav-new-dot")).toHaveLength(0);
   expect(current(/^내 신고$/)).toBeNull();
@@ -181,7 +209,12 @@ test("마지막으로 본 뒤 처리된 것이 없으면 점이 없다", async (
 
 test("내 신고 화면에서는 메뉴가 목록을 따로 읽지 않는다", async () => {
   mocks.path.current = "/reports";
-  render(<HomeActions />);
+  render(
+    <>
+      <HomeActions />
+      <PhoneTabs />
+    </>,
+  );
   await act(() => Promise.resolve());
   expect(mocks.getMyReports).not.toHaveBeenCalled();
   expect(current(/^내 신고$/)).toBe("page");

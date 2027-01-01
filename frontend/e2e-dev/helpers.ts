@@ -2,6 +2,10 @@ import { expect, type Page } from "@playwright/test";
 import { createClient } from "@supabase/supabase-js";
 
 export const unitName = "문자의 사용과 식";
+/** The grade of `unitName`. The map opens on the grade of any diagnosis in
+ * progress, so tests pick this tab first (2027-01-01: account A had a 중2
+ * diagnosis in progress and the 중1 unit was not on screen). */
+export const unitGrade = "중1";
 
 export function requiredEnv(name: string): string {
   const value = process.env[name];

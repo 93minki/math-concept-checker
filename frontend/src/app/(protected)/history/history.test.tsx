@@ -14,10 +14,21 @@ import {
   type HistoryItem,
   type HistoryUnitSummary,
 } from "@/lib/diagnosis-api";
-import HomeActions from "../home-actions";
+import HomeActions, { PhoneTabs } from "../home-actions";
 import DiagnosisView from "../diagnoses/[id]/diagnosis-view";
 import History, { historyStorageKey, returnedMs } from "./history";
 import { markOpenedFromHistory } from "@/lib/history-return";
+
+/** The page's own back link (a drawn arrow + the place, plan #64 F27). */
+const queryBackLink = (name: string) =>
+  [...document.querySelectorAll<HTMLAnchorElement>("a.sv-back")].find(
+    (link) => link.textContent === name,
+  ) ?? null;
+const backLink = (name: string) => {
+  const link = queryBackLink(name);
+  if (!link) throw new Error(`뒤로 가기 링크 "${name}"가 없어요`);
+  return link;
+};
 
 const mocks = vi.hoisted(() => ({
   getHistory: vi.fn(),
@@ -34,7 +45,12 @@ vi.mock("next/navigation", () => {
 });
 vi.mock("@/lib/supabase/client", () => ({
   createClient: () => ({
-    auth: { getSession: async () => ({ data: { session: null } }) },
+    auth: {
+      getSession: async () => ({ data: { session: null } }),
+      onAuthStateChange: () => ({
+        data: { subscription: { unsubscribe: () => {} } },
+      }),
+    },
   }),
 }));
 vi.mock("@/lib/diagnosis-api", async (importOriginal) => ({
@@ -579,6 +595,7 @@ test("진단 화면은 공통 머리말에서 지난 기록으로 이동한다",
   render(
     <>
       <HomeActions />
+      <PhoneTabs />
       <DiagnosisView id="1" />
     </>,
   );
@@ -587,7 +604,7 @@ test("진단 화면은 공통 머리말에서 지난 기록으로 이동한다",
   ).toBe("/history");
   expect(screen.getAllByRole("link", { name: "지난 기록" })).toHaveLength(2);
   expect(
-    screen.getByRole("link", { name: "← 단원 선택으로" }).getAttribute("href"),
+    screen.getByRole("link", { name: "단원 선택으로" }).getAttribute("href"),
   ).toBe("/");
 });
 
@@ -627,10 +644,8 @@ test.each([
     expect(scrollTo).toHaveBeenCalledWith(0, 0);
     expect(document.title).toBe("문자의 사용과 식 리포트 · 수학 개념 체커");
     // Re-critique F5: a finished one links back to the history list.
-    expect(
-      screen.getByRole("link", { name: "← 지난 기록" }).getAttribute("href"),
-    ).toBe("/history");
-    expect(screen.queryByRole("link", { name: "← 단원 선택으로" })).toBeNull();
+    expect(backLink("지난 기록").getAttribute("href")).toBe("/history");
+    expect(screen.queryByRole("link", { name: "단원 선택으로" })).toBeNull();
     cleanup();
     expect(document.title).not.toBe("문자의 사용과 식 리포트 · 수학 개념 체커");
     scrollTo.mockRestore();
@@ -664,11 +679,12 @@ test("끝난 진단은 메뉴에서 지난 기록이 현재 구역이고 지난 
   render(
     <>
       <HomeActions />
+      <PhoneTabs />
       <DiagnosisView id="r1" />
     </>,
   );
   // Opened from the list: "← 지난 기록" even while loading.
-  const back = screen.getByRole("link", { name: "← 지난 기록" });
+  const back = backLink("지난 기록");
   await screen.findByRole("heading", { level: 1, name: "3. 문자의 사용과 식" });
   expect(current("지난 기록")).toBe("page");
   expect(current("학습하기")).toBeNull();
@@ -679,12 +695,17 @@ test("끝난 진단은 메뉴에서 지난 기록이 현재 구역이고 지난 
     configurable: true,
     value: 3,
   });
-  fireEvent.click(screen.getByRole("link", { name: "← 지난 기록" }));
+  fireEvent.click(backLink("지난 기록"));
   expect(mocks.back).toHaveBeenCalledTimes(1);
   expect(back.getAttribute("href")).toBe("/history");
   cleanup();
   // Leaving clears the place.
-  render(<HomeActions />);
+  render(
+    <>
+      <HomeActions />
+      <PhoneTabs />
+    </>,
+  );
   expect(current("지난 기록")).toBeNull();
   scrollTo.mockRestore();
 });
@@ -712,6 +733,7 @@ test("진행 중 진단은 학습하기가 현재 구역이고 탭 제목에 단
   render(
     <>
       <HomeActions />
+      <PhoneTabs />
       <DiagnosisView id="p1" />
     </>,
   );
@@ -723,7 +745,7 @@ test("진행 중 진단은 학습하기가 현재 구역이고 탭 제목에 단
   expect(tab("학습하기")).toBe("page");
   // The solve screen keeps its own link.
   expect(
-    screen.getByRole("link", { name: "← 단원 선택으로" }).getAttribute("href"),
+    screen.getByRole("link", { name: "단원 선택으로" }).getAttribute("href"),
   ).toBe("/");
   cleanup();
   expect(document.title).not.toBe("문자의 사용과 식 · 수학 개념 체커");

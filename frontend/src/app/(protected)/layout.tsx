@@ -1,4 +1,4 @@
-import HomeActions from "./home-actions";
+import HomeActions, { PhoneTabs } from "./home-actions";
 import { AdminProvider, StudentBody } from "./admin-role";
 import { redirect } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
@@ -31,7 +31,7 @@ export default async function ProtectedLayout({
   if (profile?.signup_status !== "completed") redirect("/signup/complete");
   return (
     <div className="protected-layout">
-      {/* The first Tab stop: past the header, sidebar and tab bar (account
+      {/* The first Tab stop: past the header and sidebar (account
           re-critique F13). A plain in-page link, no script needed. */}
       <a className="skip-link" href="#main-content">
         본문으로 건너뛰기
@@ -41,6 +41,9 @@ export default async function ProtectedLayout({
         <div className="protected-content" id="main-content">
           <StudentBody>{children}</StudentBody>
         </div>
+        {/* After the body in the DOM, so Tab reaches the page before the
+            phone tab bar (plan #64 F28); it is fixed to the screen bottom. */}
+        <PhoneTabs />
       </AdminProvider>
     </div>
   );

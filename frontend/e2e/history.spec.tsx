@@ -10,7 +10,8 @@ import {
   type EarlierState,
 } from "../src/app/(protected)/history/history-view";
 import {
-  PhoneNav,
+  PhoneHeader,
+  PhoneTabBar,
   accountItem,
   studentItems,
 } from "../src/app/(protected)/home-actions";
@@ -443,12 +444,12 @@ for (const theme of ["light", "dark"] as const) {
         page,
         renderToStaticMarkup(
           <div className="protected-layout">
-            <PhoneNav
+            <PhoneHeader home="/" />
+            <div className="protected-content">{historyPage}</div>
+            <PhoneTabBar
               items={[...studentItems, accountItem]}
-              home="/"
               pathname="/history"
             />
-            <div className="protected-content">{historyPage}</div>
           </div>,
         ),
         theme,
