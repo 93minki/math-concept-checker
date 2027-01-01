@@ -476,12 +476,22 @@ test("다른 곳에서 시작해 충돌하면 주 버튼이 이어서 풀기가 
 });
 const saveStatus = () =>
   document.querySelector<HTMLElement>('.sv-status[role="status"]')!;
+/** "16문제 중 3개 답함 · 저장 안 됨 1" under the step bar. */
+const countText = () => document.querySelector(".st-count")!.textContent;
+const numberNav = (name = "기본 문제 번호") =>
+  screen.getByRole("navigation", { name });
+/** jsdom has no layout, so the bar is grouped: its panel holds the numbers. */
+function openPanel(name = "기본 문제 번호") {
+  const toggle = within(numberNav(name)).getByRole("button", { name });
+  if (toggle.getAttribute("aria-expanded") !== "true") fireEvent.click(toggle);
+  return document.getElementById(toggle.getAttribute("aria-controls")!)!;
+}
 test("저장 상태는 머리의 답한 수 옆에 늘 있고 선택하면 저장됨이 보인다 (재크리틱 F1, F17)", async () => {
   render(<DiagnosisView id="d" />);
   await screen.findByRole("radio", { name: /하나/ });
   // Not an empty row in the sheet any more; no name, only its words.
   const status = saveStatus();
-  expect(status.closest(".sv-progress")).toBeTruthy();
+  expect(status.closest(".st-meta")).toBeTruthy();
   expect(status.closest(".problem-sheet")).toBeNull();
   expect(status.hasAttribute("aria-label")).toBe(false);
   let finish: (value: object) => void = () => {};
@@ -511,7 +521,7 @@ test("서술형은 글자 수와 머리의 저장 상태를 표시한다", async
   const status = saveStatus();
   expect(count.closest(".sv-answer")).toBeTruthy();
   expect(count.closest('[role="status"], [aria-live]')).toBeNull();
-  expect(status.closest(".sv-progress")).toBeTruthy();
+  expect(status.closest(".st-meta")).toBeTruthy();
   expect(
     screen.getByLabelText("풀이와 답").getAttribute("aria-describedby"),
   ).toBe(count.id);
@@ -690,6 +700,11 @@ test("답을 저장하고 모두 답해야 제출한다", async () => {
   ).toBeTruthy();
   expect(document.body.textContent).not.toMatch(/잘 풀었어요|통과!|\d단계/);
   expect(screen.queryByRole("radio")).toBeNull();
+  // The card's one way on is "심화 시작": no numbers to press.
+  expect(screen.queryByRole("navigation", { name: /문제 번호/ })).toBeNull();
+  expect(
+    within(passed.closest(".sv-main")!).getAllByRole("button"),
+  ).toHaveLength(1);
   fireEvent.click(screen.getByRole("button", { name: "심화 시작" }));
   const first = await screen.findByRole("heading", {
     level: 2,
@@ -1496,39 +1511,72 @@ test("문제를 바꾸면 머리로 스크롤하고 새 문제 제목에 포커�
   scrollBy.mockRestore();
 });
 
-test("문제 번호 목록은 상태·지금 문제를 알리고 눌러서 옮겨 간다 (F11)", async () => {
+test("칸 막대의 번호판은 상태·지금 문제를 알리고 눌러서 옮겨 간다 (F11)", async () => {
   mocks.getDiagnosis.mockResolvedValue(fourChoices);
   render(<DiagnosisView id="d" />);
   fireEvent.click(await screen.findByRole("radio", { name: /하나/ }));
   await waitFor(() => expect(screen.getByText("저장됨")).toBeTruthy());
-  const list = screen.getByRole("complementary", { name: "기본 문제 번호" });
-  const chips = within(list).getAllByRole("button", {
-    name: /^기본 문제 \d+번/,
-  });
+  // The number card is gone; the head's bar holds the numbers.
+  expect(screen.queryByRole("complementary")).toBeNull();
+  const nav = numberNav();
+  expect(nav.closest(".sv-head")).toBeTruthy();
+  const toggle = within(nav).getByRole("button", { name: "기본 문제 번호" });
+  expect(toggle.getAttribute("aria-expanded")).toBe("false");
+  const panel = openPanel();
+  expect(toggle.getAttribute("aria-expanded")).toBe("true");
+  // 1 answered and current, 2 the first not answered, 3 past it.
+  const chips = within(panel).getAllByRole("button");
   expect(chips.map((chip) => chip.getAttribute("aria-label"))).toEqual([
     "기본 문제 1번, 지금 문제, 답함",
     "기본 문제 2번, 답 안 함",
-    "기본 문제 3번, 답 안 함",
   ]);
   expect(chips[0].getAttribute("aria-current")).toBe("step");
   expect(chips[1].getAttribute("aria-current")).toBeNull();
-  // Phones fold it into one row button.
-  const toggle = within(list).getByRole("button", { name: /^문제 번호/ });
-  expect(toggle.getAttribute("aria-expanded")).toBe("false");
-  fireEvent.click(toggle);
-  expect(toggle.getAttribute("aria-expanded")).toBe("true");
-  fireEvent.click(chips[2]);
-  const third = await title("기본 문제 3번");
-  await waitFor(() => expect(document.activeElement).toBe(third));
   expect(
-    within(list)
-      .getByRole("button", { name: /^기본 문제 3번/ })
+    within(panel).getByRole("img", { name: "기본 문제 3번, 답 안 함" }),
+  ).toBeTruthy();
+  fireEvent.click(chips[1]);
+  const second = await title("기본 문제 2번");
+  await waitFor(() => expect(document.activeElement).toBe(second));
+  expect(
+    within(openPanel())
+      .getByRole("button", { name: /^기본 문제 2번/ })
       .getAttribute("aria-current"),
   ).toBe("step");
-  // F7: the bar counts answered questions, not where the student is.
-  const bar = screen.getByRole("progressbar", { name: "답한 문제" });
-  expect(bar.getAttribute("aria-valuenow")).toBe("1");
-  expect(bar.getAttribute("aria-valuetext")).toBe("3문제 중 1개 답함");
+  // F7: the count is answered questions, not where the student is.
+  expect(countText()).toBe("3문제 중 1개 답함");
+});
+
+test("답하지 않은 뒤 문제로는 칸·번호판·키보드 어느 길로도 건너뛸 수 없다 (결정 2)", async () => {
+  mocks.getDiagnosis.mockResolvedValue(fourChoices);
+  render(<DiagnosisView id="d" />);
+  await title("기본 문제 1번");
+  // 1 is current and not answered: 2 and 3 are not reachable.
+  const cells = numberNav().querySelector("ol")!;
+  const third = cells.querySelectorAll("li")[2];
+  expect(third.querySelector("button")).toBeNull();
+  // Not focusable, so Tab and Enter cannot reach it either.
+  expect(third.querySelector("[tabindex], a, input")).toBeNull();
+  fireEvent.click(third.querySelector(".st-step")!);
+  fireEvent.keyDown(third.querySelector(".st-step")!, { key: "Enter" });
+  const panel = openPanel();
+  expect(within(panel).getAllByRole("button")).toHaveLength(1);
+  const off = within(panel).getByRole("img", {
+    name: "기본 문제 3번, 답 안 함",
+  });
+  expect(off.tagName).toBe("SPAN");
+  fireEvent.click(off);
+  await act(async () => {});
+  expect(
+    screen.getByRole("heading", { level: 2, name: "기본 문제 1번" }),
+  ).toBeTruthy();
+  // Answered, the next one opens (and only it).
+  fireEvent.click(screen.getByRole("radio", { name: /하나/ }));
+  expect(
+    within(openPanel())
+      .getAllByRole("button")
+      .map((chip) => chip.textContent),
+  ).toEqual(["1", "2"]);
 });
 
 test("저장에 실패한 문제는 옮겨 가도 목록에 저장 안 됨으로 남는다 (F5)", async () => {
@@ -1543,17 +1591,21 @@ test("저장에 실패한 문제는 옮겨 가도 목록에 저장 안 됨으로
   expect(saveStatus().textContent).toBe("저장 안 됨");
   fireEvent.click(screen.getByRole("button", { name: "다음" }));
   await title("기본 문제 2번");
-  const list = screen.getByRole("complementary", { name: "기본 문제 번호" });
+  // The grouped bar (phones) unfolds its panel by itself so the mark is
+  // seen.
+  const toggle = within(numberNav()).getByRole("button", {
+    name: "기본 문제 번호",
+  });
+  expect(toggle.getAttribute("aria-expanded")).toBe("true");
+  const panel = openPanel();
   expect(
-    within(list).getByRole("button", { name: "기본 문제 1번, 저장 안 됨" }),
+    within(panel).getByRole("button", { name: "기본 문제 1번, 저장 안 됨" }),
   ).toBeTruthy();
-  // The folded phone list opens so the mark is seen.
-  expect(
-    within(list)
-      .getByRole("button", { name: /^문제 번호/ })
-      .getAttribute("aria-expanded"),
-  ).toBe("true");
-  expect(within(list).getAllByText(/저장 안 됨 1/).length).toBeGreaterThan(0);
+  // Not saved, still reachable; the cell is a hollow red one with "!".
+  const cell = numberNav().querySelector('li[data-state="error"]')!;
+  expect(cell.querySelector("button")).toBeTruthy();
+  expect(cell.querySelector('.st-flag[data-k="error"]')).toBeTruthy();
+  expect(countText()).toBe("3문제 중 0개 답함저장 안 됨 1");
 });
 
 test("답을 받지 않는 진단(409)은 한 번 알리고 다시 시도하지 않으며 다시 불러온다 (F5)", async () => {
@@ -1737,7 +1789,7 @@ test("심화 제출 확인은 리포트를 만든다고 하고 횟수를 쓰지 
   ).toBeTruthy();
 });
 
-test("개념 체크를 다 쓴 날은 머리와 번호 목록에서 미리 알린다 (F24)", async () => {
+test("개념 체크를 다 쓴 날은 머리와 이전·다음 아래에서 미리 알린다 (F24)", async () => {
   mocks.getQuota.mockResolvedValue({
     limit: 3,
     used: 3,
@@ -1754,7 +1806,12 @@ test("개념 체크를 다 쓴 날은 머리와 번호 목록에서 미리 알�
   // Re-critique F12: the head says when; the list just counts.
   const foot = screen.getByText(/오늘 남은 개념 체크/);
   expect(foot.textContent).toBe("오늘 남은 개념 체크 0번");
-  expect(foot.closest(".sv-nav")).toBeTruthy();
+  // Under 이전·다음 (it was in the number card).
+  expect(
+    document.querySelector(".sv-actions")!.compareDocumentPosition(foot) &
+      Node.DOCUMENT_POSITION_FOLLOWING,
+  ).toBeTruthy();
+  expect(foot.closest(".sv-main")).toBeTruthy();
 });
 
 test.each([
@@ -2004,27 +2061,37 @@ test("바뀐 답은 번호로 말하고 목록에 표시한다 (재크리틱 F7)
       "2번·3번 답이 바뀌었어요. 확인하고 다시 제출해 주세요.",
     ),
   ).toBeTruthy();
-  const list = screen.getByRole("complementary", { name: "기본 문제 번호" });
+  // The grouped bar's panel opens by itself, as for a failed save.
+  const toggle = within(numberNav()).getByRole("button", {
+    name: "기본 문제 번호",
+  });
+  expect(toggle.getAttribute("aria-expanded")).toBe("true");
+  const panel = openPanel();
   expect(
-    within(list)
-      .getAllByRole("button", { name: /^기본 문제 \d+번/ })
+    within(panel)
+      .getAllByRole("button")
       .map((chip) => chip.getAttribute("aria-label")),
   ).toEqual([
     "기본 문제 1번, 답함",
     "기본 문제 2번, 답함, 다른 창에서 바뀜",
     "기본 문제 3번, 지금 문제, 답함, 다른 창에서 바뀜",
   ]);
-  expect(within(list).getByText("다른 창에서 바뀜")).toBeTruthy();
+  // On the bar: a ring above the cell (shape, not color alone).
+  expect(
+    numberNav().querySelectorAll('li[data-changed] .st-flag[data-k="changed"]'),
+  ).toHaveLength(2);
   // Opening a changed question takes its mark off; the others stay.
-  fireEvent.click(within(list).getByRole("button", { name: /^기본 문제 2번/ }));
+  fireEvent.click(
+    within(panel).getByRole("button", { name: /^기본 문제 2번/ }),
+  );
   await title("기본 문제 2번");
   expect(
-    within(list)
+    within(openPanel())
       .getByRole("button", { name: /^기본 문제 2번/ })
       .hasAttribute("data-changed"),
   ).toBe(false);
   expect(
-    within(list)
+    within(openPanel())
       .getByRole("button", { name: /^기본 문제 3번/ })
       .hasAttribute("data-changed"),
   ).toBe(true);
@@ -2043,11 +2110,7 @@ test("답을 받지 않게 된 진단은 저장 안 된 답을 서버 값으로 
   expect(
     (screen.getByRole("radio", { name: /하나/ }) as HTMLInputElement).checked,
   ).toBe(false);
-  expect(
-    screen
-      .getByRole("progressbar", { name: "답한 문제" })
-      .getAttribute("aria-valuenow"),
-  ).toBe("0");
+  expect(countText()).toBe("3문제 중 0개 답함");
   expect(screen.getByText(/저장되지 않은 답은 되돌렸어요/)).toBeTruthy();
 });
 
@@ -2184,13 +2247,7 @@ test("절반을 넘긴 순간 개념이가 한 줄 격려하고 정답·힌트�
   await title("기본 문제 5번");
   expect(document.querySelector(".sv-cheer")).toBeNull();
   fireEvent.click(screen.getByRole("radio", { name: /하나/ }));
-  await waitFor(() =>
-    expect(
-      screen
-        .getByRole("progressbar", { name: "답한 문제" })
-        .getAttribute("aria-valuenow"),
-    ).toBe("5"),
-  );
+  await waitFor(() => expect(countText()).toBe("6문제 중 5개 답함"));
   expect(document.querySelector(".sv-cheer")).toBeNull();
 });
 

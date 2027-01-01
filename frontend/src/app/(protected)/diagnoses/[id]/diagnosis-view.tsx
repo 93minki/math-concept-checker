@@ -38,8 +38,8 @@ import {
   InlineError,
   LoadFailureScreen,
   PassCard,
-  QuestionNav,
   QuestionSheet,
+  QuotaLine,
   ReloadScreen,
   SaveAlert,
   SaveStatus,
@@ -53,6 +53,7 @@ import {
   type SaveFailure,
   type SaveState,
 } from "./solve-parts";
+import { reachable } from "./step-bar";
 import {
   ReportButton,
   ReportDialog,
@@ -101,7 +102,7 @@ function submitErrorText(error: unknown, limit: number) {
   if (error.status === 503)
     return "채점을 하지 못했어요. 답은 그대로 있으니 잠시 뒤 다시 제출해 주세요.";
   if (codeOf(error) === "unanswered")
-    return "답하지 않은 문제가 있어요. 번호 목록에서 확인하고 다시 제출해 주세요.";
+    return "답하지 않은 문제가 있어요. 문제 번호에서 확인하고 다시 제출해 주세요.";
   return "제출하지 못했어요. 답은 그대로 있으니 잠시 뒤 다시 제출해 주세요.";
 }
 const changedText = "다른 창에서 답이 바뀌었어요. 확인하고 다시 제출해 주세요.";
@@ -485,16 +486,16 @@ export default function DiagnosisView({ id }: { id: string }) {
   async function move(next: number) {
     if (!diagnosis || next === index) return;
     const current = stageItems[index];
-    // A failed save stays on the list as "저장 안 됨" (F5); the list opens
-    // on phones so it is seen.
+    // A failed save stays on the bar as "저장 안 됨" (F5); the number panel
+    // opens where the bar is grouped (phones) so it is seen.
     if (!readonly && current && !(await save(current.id)) && !closedRef.current)
       setListOpen(true);
     show(next);
   }
-  function startStage2(at = 0) {
+  function startStage2() {
     setPassed(false);
     setReserve(null);
-    show(at);
+    show(0);
   }
   function openConfirm() {
     setSubmitError("");
@@ -729,6 +730,15 @@ export default function DiagnosisView({ id }: { id: string }) {
   const answeredCount = chips.filter(
     (chip) => chip.state === "answered",
   ).length;
+  /**
+   * A number on the bar or the panel (decision 2): only an answered
+   * question, the current one, or the first one not answered. The screen
+   * checks it here too, not only by what it draws.
+   */
+  function pick(at: number) {
+    if (!reachable(chips, index)[at]) return;
+    void move(at);
+  }
   const quotaZero =
     stage === 1 && !!quota && !quota.unlimited && quota.remaining === 0;
   const solving = !!diagnosis && !readonly && !loadFailure && !afterSend;
@@ -862,10 +872,7 @@ export default function DiagnosisView({ id }: { id: string }) {
                   style={passed && reserve ? { minHeight: reserve } : undefined}
                 >
                   {passed ? (
-                    <PassCard
-                      count={stageItems.length}
-                      onStart={() => startStage2(0)}
-                    />
+                    <PassCard count={stageItems.length} onStart={startStage2} />
                   ) : (
                     item &&
                     answer && (
@@ -873,8 +880,11 @@ export default function DiagnosisView({ id }: { id: string }) {
                         <SolveHeader
                           stage={stage}
                           position={item.position}
-                          total={stageItems.length}
-                          answered={answeredCount}
+                          chips={chips}
+                          current={index}
+                          open={listOpen}
+                          onToggle={() => setListOpen((open) => !open)}
+                          onPick={pick}
                           quotaZero={quotaZero}
                           status={<SaveStatus state={states[item.id]} />}
                           action={
@@ -956,20 +966,17 @@ export default function DiagnosisView({ id }: { id: string }) {
                             />
                           </>
                         )}
+                        {/* The 개념 체크 line from the number card, under
+                            the buttons. */}
+                        <QuotaLine
+                          stage={stage}
+                          quota={quota}
+                          quotaError={quotaError}
+                        />
                       </>
                     )
                   )}
                 </section>
-                <QuestionNav
-                  stage={stage}
-                  chips={chips}
-                  currentId={passed ? null : (item?.id ?? null)}
-                  open={listOpen}
-                  quota={quota}
-                  quotaError={quotaError}
-                  onToggle={() => setListOpen((open) => !open)}
-                  onPick={(at) => (passed ? startStage2(at) : void move(at))}
-                />
               </div>
             )}
             {solving && <ReportDialog place="solve" {...reports.dialog} />}

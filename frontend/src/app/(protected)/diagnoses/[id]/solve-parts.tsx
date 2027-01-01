@@ -3,14 +3,7 @@ import { Button } from "@astryxdesign/core/Button";
 import { Dialog, DialogHeader } from "@astryxdesign/core/Dialog";
 import { Layout, LayoutContent, LayoutFooter } from "@astryxdesign/core/Layout";
 import NextLink from "next/link";
-import {
-  useEffect,
-  useId,
-  useRef,
-  useState,
-  type ReactNode,
-  type Ref,
-} from "react";
+import { useEffect, useRef, useState, type ReactNode, type Ref } from "react";
 import { ChoiceNumber } from "@/components/choice-number";
 import { Figure } from "@/components/figure";
 import Mascot from "@/components/mascot";
@@ -22,18 +15,13 @@ import {
   type Item,
   type Quota,
 } from "@/lib/diagnosis-api";
-import { positionLabel, stageTitle } from "@/lib/report-format";
-import { answeredText } from "./solve-header";
 import {
   AlertIcon,
-  AlertMarkIcon,
   ArrowIcon,
   BackIcon,
   CheckIcon,
-  DownIcon,
   LockIcon,
   RetryIcon,
-  TickIcon,
 } from "./solve-icons";
 import "./solve.css";
 
@@ -46,7 +34,7 @@ import "./solve.css";
 export type SaveState = "idle" | "saving" | "saved" | "error";
 /** Why an answer did not save: no connection or the server. */
 export type SaveFailure = "offline" | "server";
-export type ChipState = "answered" | "empty" | "error";
+export type { Chip, ChipState } from "./step-bar";
 
 /** "← 단원 선택으로" and friends: a 44px row with a drawn arrow (F27). */
 export function BackLink({
@@ -190,7 +178,7 @@ export function SaveAlert({
           {failure === "offline"
             ? "인터넷 연결을 확인하고 다시 시도해 주세요."
             : "잠시 뒤 다시 시도해 주세요."}{" "}
-          저장되기 전까지 번호 목록에 ‘저장 안 됨’이 남아요.
+          저장되기 전까지 문제 번호에 ‘저장 안 됨’이 남아요.
         </p>
         <Button
           label="다시 시도"
@@ -358,22 +346,11 @@ export function SolveActions({
   );
 }
 
-/** One question in the list, as the list says it. */
-export type Chip = {
-  id: number;
-  position: number;
-  state: ChipState;
-  /** Changed in another window; marked until the student opens it (F7). */
-  changed?: boolean;
-};
-
-const chipWords: Record<ChipState, string> = {
-  answered: "답함",
-  empty: "답 안 함",
-  error: "저장 안 됨",
-};
-
-function QuotaLine({
+/**
+ * The 개념 체크 line under 이전·다음 (it lived in the number card, which
+ * the step bar replaced).
+ */
+export function QuotaLine({
   stage,
   quota,
   quotaError,
@@ -384,11 +361,11 @@ function QuotaLine({
 }) {
   if (stage === 2)
     return (
-      <p className="sv-nav-foot">심화 문제는 개념 체크 횟수를 쓰지 않아요.</p>
+      <p className="st-quota">심화 문제는 개념 체크 횟수를 쓰지 않아요.</p>
     );
   if (quotaError)
     return (
-      <p className="sv-nav-foot">
+      <p className="st-quota">
         남은 개념 체크 수를 불러오지 못했어요. 새로고침해 주세요.
       </p>
     );
@@ -396,131 +373,10 @@ function QuotaLine({
   const left = quota.remaining ?? 0;
   // Re-critique F12: at 0 the head already says when it comes back.
   return (
-    <p className="sv-nav-foot">
+    <p className="st-quota">
       오늘 남은 개념 체크 <strong>{left}번</strong>
       {left > 0 && " · 기본 문제를 제출할 때 1번 써요."}
     </p>
-  );
-}
-
-/**
- * 문제 번호 (F11): a card beside the sheet on wide screens, one row button
- * that folds open below it on phones. Answered / current / not saved are
- * told by shape and words too, not by color alone.
- */
-export function QuestionNav({
-  stage,
-  chips,
-  currentId,
-  open,
-  quota,
-  quotaError = false,
-  onToggle,
-  onPick,
-}: {
-  stage: number;
-  chips: Chip[];
-  /** The question shown now; null on the stage-1 passed card. */
-  currentId: number | null;
-  /** Phones: whether the list is unfolded. */
-  open: boolean;
-  quota: Quota | null;
-  quotaError?: boolean;
-  onToggle?: () => void;
-  onPick?: (index: number) => void;
-}) {
-  const id = useId();
-  const kind = stageTitle(stage);
-  const answered = chips.filter((chip) => chip.state === "answered").length;
-  const errors = chips.filter((chip) => chip.state === "error").length;
-  const changed = chips.some((chip) => chip.changed);
-  const count =
-    answeredText(chips.length, answered) +
-    (errors ? ` · 저장 안 됨 ${errors}` : "");
-  return (
-    <aside className="sv-nav" aria-labelledby={`${id}-title`}>
-      <div className="sv-nav-head">
-        <h2 id={`${id}-title`}>{kind} 번호</h2>
-        <span className="sv-nav-count">{count}</span>
-      </div>
-      <button
-        type="button"
-        className="sv-disclose"
-        aria-expanded={open}
-        aria-controls={`${id}-body`}
-        onClick={onToggle}
-      >
-        {/* Re-critique F13: short, so the count stays on one line at 320px;
-            the question heading says the stage. */}
-        문제 번호 <span className="sv-nav-count">{count}</span>
-        <DownIcon />
-      </button>
-      <div
-        className="sv-nav-body"
-        id={`${id}-body`}
-        {...(open ? {} : { "data-folded": "" })}
-      >
-        <ul className="sv-chips">
-          {chips.map((chip, index) => {
-            const current = chip.id === currentId;
-            return (
-              <li key={chip.id}>
-                <button
-                  type="button"
-                  className="sv-chip"
-                  data-state={chip.state}
-                  {...(chip.changed ? { "data-changed": "" } : {})}
-                  aria-current={current ? "step" : undefined}
-                  aria-label={`${positionLabel(stage, chip.position)}, ${current ? "지금 문제, " : ""}${chipWords[chip.state]}${chip.changed ? ", 다른 창에서 바뀜" : ""}`}
-                  onClick={() => onPick?.(index)}
-                >
-                  {chip.position}
-                  {chip.state !== "empty" && (
-                    <span className="sv-mark">
-                      {chip.state === "error" ? (
-                        <AlertMarkIcon />
-                      ) : (
-                        <TickIcon />
-                      )}
-                    </span>
-                  )}
-                </button>
-              </li>
-            );
-          })}
-        </ul>
-        <ul className="sv-legend" aria-hidden="true">
-          <li>
-            <span className="sv-key" data-k="current" />
-            지금
-          </li>
-          <li>
-            <span className="sv-key" data-k="answered">
-              <TickIcon />
-            </span>
-            답함
-          </li>
-          <li>
-            <span className="sv-key" />답 안 함
-          </li>
-          {errors > 0 && (
-            <li>
-              <span className="sv-key" data-k="error">
-                <AlertMarkIcon />
-              </span>
-              저장 안 됨
-            </li>
-          )}
-          {changed && (
-            <li>
-              <span className="sv-key" data-k="changed" />
-              다른 창에서 바뀜
-            </li>
-          )}
-        </ul>
-        <QuotaLine stage={stage} quota={quota} quotaError={quotaError} />
-      </div>
-    </aside>
   );
 }
 

@@ -1,15 +1,21 @@
-import { ProgressBar } from "@astryxdesign/core/ProgressBar";
 import type { ReactNode, Ref } from "react";
 import { positionLabel } from "@/lib/report-format";
 import { PauseIcon } from "./solve-icons";
+import { StepBar, type Chip } from "./step-bar";
 
 export type HeaderProps = {
   stage: number;
   /** The question's number in its stage ("기본 문제 3번", plan #60 F12). */
   position: number;
-  total: number;
-  /** Questions answered in this stage: the bar's value (plan #64 F7). */
-  answered: number;
+  /** The stage's questions, one cell each (PR #65 follow-up). */
+  chips: Chip[];
+  /** The index of the question shown now. */
+  current: number;
+  /** Grouped bar: whether the number panel is unfolded. */
+  open?: boolean;
+  onToggle?: () => void;
+  /** A number was picked (only ones `reachable` allows are pressable). */
+  onPick?: (index: number) => void;
   action?: ReactNode;
   /** The answer's save state, beside the answered count (re-critique F1). */
   status?: ReactNode;
@@ -17,9 +23,6 @@ export type HeaderProps = {
   quotaZero?: boolean;
   titleRef?: Ref<HTMLHeadingElement>;
 };
-
-export const answeredText = (total: number, answered: number) =>
-  `${total}문제 중 ${answered}개 답함`;
 
 /**
  * The way back and the unit name (the page's h1). Phones put them on one
@@ -47,24 +50,28 @@ export function SolveContext({
 /**
  * 풀이 머리 (plan #64, mockup experiments/solve-mockups/solve.html): no
  * card; the question number leads as the h2, the report button sits on its
- * row, and the bar counts answered questions with the save state beside
- * it. Not sticky on phones (F17).
+ * row, and the step bar (experiments/solve-steps-mockups/steps.html) has a
+ * cell per question with the count and the save state under it. Not sticky
+ * on phones (F17).
  */
 export default function SolveHeader({
   stage,
   position,
-  total,
-  answered,
+  chips,
+  current,
+  open = false,
+  onToggle,
+  onPick,
   action,
   status,
   quotaZero = false,
   titleRef,
 }: HeaderProps) {
-  const progress = answeredText(total, answered);
+  const total = chips.length;
   return (
     <header className="sv-head">
       <div className="sv-title-row">
-        {/* " / 16" is for eyes; the bar says the count to screen readers. */}
+        {/* " / 16" is for eyes; the count under the bar says it too. */}
         <h2 tabIndex={-1} id="sv-question-title" ref={titleRef}>
           {positionLabel(stage, position)}
           <span className="sv-of" aria-hidden="true">
@@ -74,19 +81,15 @@ export default function SolveHeader({
         </h2>
         {action}
       </div>
-      <div className="sv-progress">
-        <ProgressBar
-          label="답한 문제"
-          value={answered}
-          max={total}
-          formatValueLabel={() => progress}
-          isLabelHidden
-        />
-        <p className="sv-progress-text" aria-hidden="true">
-          {total}문제 중 <strong>{answered}</strong>개 답함
-        </p>
-        {status}
-      </div>
+      <StepBar
+        stage={stage}
+        chips={chips}
+        current={current}
+        open={open}
+        status={status}
+        onToggle={onToggle}
+        onPick={onPick}
+      />
       {quotaZero && (
         <p className="sv-quota">
           <PauseIcon />

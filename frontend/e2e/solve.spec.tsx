@@ -2,10 +2,7 @@ import { expect, test, type Page } from "@playwright/test";
 import { renderToStaticMarkup } from "react-dom/server";
 import { BackLink } from "../src/app/(protected)/diagnoses/[id]/solve-parts";
 import StatusScreen from "../src/components/status-screen";
-import {
-  measureIndicatorContrast,
-  measureTextContrast,
-} from "./indicator-contrast";
+import { measureTextContrast } from "./indicator-contrast";
 import {
   choose,
   dialogScenes,
@@ -51,6 +48,47 @@ const markTexts = (page: Page) =>
     }
     return count;
   });
+
+/** Each step cell's paint (fill, or the "not saved" edge) against the
+ * page behind it. */
+function segContrast(segs: Element[]) {
+  const context = document.createElement("canvas").getContext("2d")!;
+  const paint = (color: string) => {
+    context.fillStyle = color;
+    context.fillRect(0, 0, 1, 1);
+  };
+  const pixel = () =>
+    Array.from(context.getImageData(0, 0, 1, 1).data).slice(0, 3);
+  const lum = (rgb: number[]) => {
+    const [r, g, b] = rgb.map((value) => {
+      const n = value / 255;
+      return n <= 0.04045 ? n / 12.92 : ((n + 0.055) / 1.055) ** 2.4;
+    });
+    return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+  };
+  return segs.map((seg) => {
+    const layers: string[] = [];
+    for (let at = seg.parentElement; at; at = at.parentElement)
+      layers.push(getComputedStyle(at).backgroundColor);
+    paint("white");
+    layers.reverse().forEach(paint);
+    const back = pixel();
+    const style = getComputedStyle(seg);
+    const shadow = style.boxShadow;
+    paint(
+      shadow && shadow !== "none"
+        ? shadow.slice(0, shadow.search(/\)\s/) + 1)
+        : style.backgroundColor,
+    );
+    const fill = pixel();
+    const [a, b] = [lum(back), lum(fill)];
+    const li = seg.closest("li")!;
+    return {
+      state: `${li.dataset.state}${li.hasAttribute("data-current") ? " current" : ""}`,
+      contrast: (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05),
+    };
+  });
+}
 
 for (const theme of ["light", "dark"] as const) {
   test(`${theme} 풀이 화면 장면은 넘치거나 잘리지 않고 44px·대비 4.5:1, 진행 막대 3:1을 지킨다`, async ({
@@ -102,7 +140,13 @@ for (const theme of ["light", "dark"] as const) {
           .locator("main :is(a, button, label.choice, textarea)")
           .evaluateAll((nodes) =>
             nodes
-              .filter((node) => node.getBoundingClientRect().width > 0)
+              // Grouped, the cells are an inert picture (the toggle and
+              // the panel chips are the targets).
+              .filter(
+                (node) =>
+                  node.getBoundingClientRect().width > 0 &&
+                  !node.closest("[inert]"),
+              )
               .map((node) => {
                 const box = node.getBoundingClientRect();
                 return {
@@ -131,58 +175,109 @@ for (const theme of ["light", "dark"] as const) {
         for (const text of texts)
           expect(text.contrast, label).toBeGreaterThanOrEqual(4.5);
 
-        // F7: the answered part of the bar reads against its track and the
-        // page (non-text 3:1).
-        const bars = await page
-          .locator(".sv-progress .astryx-progress-bar-fill")
-          .evaluateAll(measureIndicatorContrast);
-        for (const bar of bars) {
-          expect(bar.trackContrast, label).toBeGreaterThanOrEqual(3);
-          expect(bar.backgroundContrast, label).toBeGreaterThanOrEqual(3);
-        }
+        // The step bar's cells read against the page (non-text 3:1):
+        // empty, answered, current, and the hollow red "not saved" edge.
+        const cells = await page.locator(".st-seg").evaluateAll(segContrast);
+        if (await page.locator(".st").count())
+          expect(cells.length, label).toBeGreaterThan(0);
+        for (const cell of cells)
+          expect(
+            cell.contrast,
+            `${label} ${cell.state}`,
+          ).toBeGreaterThanOrEqual(3);
       }
   });
 
-  test(`${theme} 넓은 화면은 문제 판(720px 이하)과 번호 카드 두 칸, 폰은 한 칸에 접는 번호 목록이다`, async ({
+  test(`${theme} 넓은 화면은 가운데 한 칸(760px 이하)에 칸을 바로 누르고, 폰과 20문제는 번호판이다`, async ({
     page,
   }, info) => {
     for (const width of widthsFor(info.project.name)) {
+      const label = `${width}`;
       await page.setViewportSize({ width, height: heightFor(width) });
       await showSolve(page, scene("base"), theme);
       const sheet = (await page.locator(".problem-sheet").boundingBox())!;
-      const nav = (await page.locator(".sv-nav").boundingBox())!;
-      const toggle = page.locator(".sv-disclose");
+      const content = (await page.locator(".protected-content").boundingBox())!;
+      const nav = page.getByRole("navigation", { name: "기본 문제 번호" });
+      const steps = nav.locator(".st-steps");
+      // No number card any more (decision 1).
+      await expect(page.locator("aside.sv-nav")).toHaveCount(0);
       if (width >= 900) {
-        // F12: the sheet stays near 720px, the list sits beside it.
-        expect(sheet.width).toBeLessThanOrEqual(720.5);
-        expect(sheet.width).toBeGreaterThan(600);
-        expect(nav.x).toBeGreaterThan(sheet.x + sheet.width);
-        expect(Math.abs(nav.y - sheet.y)).toBeLessThan(200);
-        await expect(toggle).toBeHidden();
-        await expect(page.locator(".sv-chips")).toBeVisible();
+        // Decision 3 (layout B): one column of about 760px in the middle.
+        expect(sheet.width, label).toBeLessThanOrEqual(760.5);
+        expect(sheet.width, label).toBeGreaterThan(700);
         expect(
-          await page
-            .locator(".sv-nav")
-            .evaluate((node) => getComputedStyle(node).position),
-        ).toBe("sticky");
+          Math.abs(sheet.x + sheet.width / 2 - (content.x + content.width / 2)),
+          label,
+        ).toBeLessThan(1);
+        await expect(nav).toHaveAttribute("data-mode", "direct");
+        await expect(nav.locator(".st-toggle")).toHaveCount(0);
+        expect(await steps.getAttribute("aria-hidden")).toBeNull();
+        expect(
+          await steps.evaluate((node) => (node as HTMLElement).inert),
+        ).toBe(false);
+        // 16 questions: every pressable cell is a 44px target.
+        const targets = await steps
+          .locator("button")
+          .evaluateAll((nodes) =>
+            nodes.map((node) => node.getBoundingClientRect()),
+          );
+        expect(targets.length, label).toBe(4);
+        for (const box of targets) {
+          expect(box.width, label).toBeGreaterThanOrEqual(44);
+          expect(box.height, label).toBeGreaterThanOrEqual(44);
+        }
       } else {
-        expect(nav.y).toBeGreaterThan(sheet.y + sheet.height);
-        await expect(toggle).toBeVisible();
+        await expect(nav).toHaveAttribute("data-mode", "grouped");
+        expect(await steps.getAttribute("aria-hidden")).toBe("true");
+        expect(
+          await steps.evaluate((node) => (node as HTMLElement).inert),
+        ).toBe(true);
+        const toggle = nav.locator(".st-toggle");
         await expect(toggle).toHaveAttribute("aria-expanded", "false");
-        await expect(page.locator(".sv-chips")).toBeHidden();
+        const box = (await toggle.boundingBox())!;
+        expect(box.height, label).toBeGreaterThanOrEqual(44);
+        await expect(nav.locator(".st-panel")).toBeHidden();
       }
-      // F11: current / answered / empty differ in shape, not color alone.
-      const chips = await page.locator(".sv-chip").evaluateAll((nodes) =>
+      // Decision 1: empty 4px, answered 8px, current 14px with its number
+      // above (direct), not by color alone.
+      const cells = await steps.locator("li").evaluateAll((nodes) =>
         nodes.map((node) => ({
           state: node.getAttribute("data-state"),
-          current: node.getAttribute("aria-current"),
-          mark: !!node.querySelector(".sv-mark svg"),
-          border: getComputedStyle(node).borderTopWidth,
+          current: node.hasAttribute("data-current"),
+          height: node.querySelector(".st-seg")!.getBoundingClientRect().height,
         })),
       );
-      expect(chips[2]).toMatchObject({ current: "step", border: "2px" });
-      expect(chips[0]).toMatchObject({ state: "answered", mark: true });
-      expect(chips[5]).toMatchObject({ state: "empty", mark: false });
+      expect(cells[0]).toMatchObject({ state: "answered", height: 8 });
+      expect(cells[2]).toMatchObject({ current: true, height: 14 });
+      expect(cells[5]).toMatchObject({ state: "empty", height: 4 });
+
+      // 20 questions at 760px: a cell would be under 44px, so the panel.
+      await showSolve(page, scene("n20-open"), theme);
+      await expect(nav).toHaveAttribute("data-mode", "grouped");
+      const panel = nav.locator(".st-panel");
+      await expect(panel).toBeVisible();
+      await expect(nav.locator(".st-toggle")).toHaveAttribute(
+        "aria-expanded",
+        "true",
+      );
+      expect(
+        await nav.locator(".st-toggle").getAttribute("aria-controls"),
+      ).toBe(await panel.getAttribute("id"));
+      // 1~7 answered, 8 current: 1~8 are buttons, 9~20 dashed and not.
+      await expect(panel.locator("button.sv-chip")).toHaveCount(8);
+      await expect(panel.locator("span.sv-chip")).toHaveCount(12);
+      for (const box of await panel
+        .locator(".sv-chip")
+        .evaluateAll((nodes) =>
+          nodes.map((node) => node.getBoundingClientRect()),
+        )) {
+        expect(box.height, label).toBeGreaterThanOrEqual(44);
+        expect(box.width, label).toBeGreaterThanOrEqual(44);
+      }
+      await expect(panel.locator("span.sv-chip").first()).toHaveCSS(
+        "border-top-style",
+        "dashed",
+      );
     }
   });
 
@@ -257,7 +352,9 @@ for (const theme of ["light", "dark"] as const) {
           actions: true,
         });
       }
-      await showSolve(page, scene("base"), theme);
+      // With the number card gone a short question fits the phone, so the
+      // open number panel makes the page long enough to scroll.
+      await showSolve(page, scene("list-open"), theme);
       // F17: the head scrolls away with the page.
       expect(
         await page
@@ -399,9 +496,6 @@ for (const theme of ["light", "dark"] as const) {
               );
             await frame();
             main.replaceWith(next.querySelector(".sv-main")!);
-            document
-              .querySelector(".sv-nav")!
-              .replaceWith(next.querySelector(".sv-nav")!);
             await frame();
             await frame();
             return total;
@@ -420,13 +514,13 @@ for (const theme of ["light", "dark"] as const) {
 }
 
 for (const theme of ["light", "dark"] as const)
-  test(`${theme} 답 안 한 번호 칸 테두리는 카드 바탕과 3:1 이상이다 (재크리틱 F21)`, async ({
+  test(`${theme} 번호판의 답 안 한 번호 칸 테두리는 카드 바탕과 3:1 이상이다 (재크리틱 F21)`, async ({
     page,
   }) => {
     await page.setViewportSize({ width: 1280, height: 800 });
-    await showSolve(page, scene("base"), theme);
+    await showSolve(page, scene("n20-open"), theme);
     const ratios = await page
-      .locator('.sv-chip[data-state="empty"]:not([aria-current]), .sv-key')
+      .locator('.st-panel .sv-chip[data-state="empty"]:not([aria-current])')
       .evaluateAll((nodes) => {
         const context = document.createElement("canvas").getContext("2d")!;
         const paint = (color: string) => {
@@ -526,23 +620,21 @@ test("1280×800에서 긴 문제도 세로로 스크롤하지 않는다 (재크�
   }
 });
 
-test("폰 번호 목록 버튼의 개수는 한 줄이다 (재크리틱 F13)", async ({
+test("폰 칸 막대의 개수 줄은 한 줄이다 (재크리틱 F13)", async ({
   page,
 }, info) => {
   test.skip(info.project.name !== "mobile", "폰 너비 전용");
-  for (const width of [360, 320]) {
-    await page.setViewportSize({ width, height: 800 });
-    await showSolve(page, scene("base"), "light");
-    const count = page.locator(".sv-disclose .sv-nav-count");
-    const box = (await count.boundingBox())!;
-    const line = await count.evaluate(
-      (node) => parseFloat(getComputedStyle(node).lineHeight) || 21,
-    );
-    expect(box.height, `${width}`).toBeLessThan(line * 1.5);
-    expect(
-      await count.evaluate((node) => getComputedStyle(node).whiteSpace),
-    ).toBe("nowrap");
-  }
+  for (const width of [360, 320])
+    for (const name of ["base", "savefail-moved"]) {
+      await page.setViewportSize({ width, height: 800 });
+      await showSolve(page, scene(name), "light");
+      const count = page.locator(".st-count");
+      const box = (await count.boundingBox())!;
+      expect(box.height, `${name}@${width}`).toBeLessThanOrEqual(21);
+      expect(
+        await count.evaluate((node) => getComputedStyle(node).whiteSpace),
+      ).toBe("nowrap");
+    }
 });
 
 // Real bank items with fractions (dev run 2027-01-01): a \dfrac in the body
@@ -579,5 +671,53 @@ test("분수가 든 문제는 잘리지 않고, 답을 골라도 이전·다음 
     const before = await rowY(0);
     for (const no of [1, 4, 5])
       expect(await rowY(no), `${width} choice ${no}`).toBe(before);
+  }
+});
+
+// Real page 2027-01-01: with no quota line (an account without a daily
+// limit) the hint's column rule made a second grid column and split the
+// header, the sheet and the buttons side by side. One column, always.
+test("개념 체크 줄이 없어도 풀이 화면은 한 칸이다", async ({ page }, info) => {
+  for (const width of widthsFor(info.project.name)) {
+    await page.setViewportSize({ width, height: heightFor(width) });
+    await showSolve(
+      page,
+      solveScene({
+        item: fraction(3, 3),
+        answer: choose(0),
+        answered: [1, 2],
+        unlimited: true,
+      }),
+      "light",
+    );
+    await expect(page.locator(".st-quota")).toHaveCount(0);
+    const box = (selector: string) =>
+      page
+        .locator(selector)
+        .first()
+        .evaluate((node) => {
+          const rect = node.getBoundingClientRect();
+          return {
+            top: rect.top,
+            bottom: rect.bottom,
+            left: rect.left,
+            width: rect.width,
+          };
+        });
+    const head = await box(".sv-head");
+    const sheet = await box(".problem-sheet");
+    const actions = await box(".sv-actions");
+    expect(head.bottom, `${width} head above sheet`).toBeLessThanOrEqual(
+      sheet.top,
+    );
+    expect(sheet.bottom, `${width} sheet above actions`).toBeLessThanOrEqual(
+      actions.top,
+    );
+    expect(
+      Math.abs(head.left - sheet.left),
+      `${width} one column`,
+    ).toBeLessThan(1);
+    if (width >= 600)
+      expect(sheet.width, `${width} sheet width`).toBeGreaterThan(700);
   }
 });

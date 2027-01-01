@@ -13,8 +13,8 @@ import {
   InlineError,
   LoadFailureScreen,
   PassCard,
-  QuestionNav,
   QuestionSheet,
+  QuotaLine,
   ReloadScreen,
   SaveAlert,
   SaveStatus,
@@ -25,6 +25,11 @@ import {
   type Chip,
   type SaveState,
 } from "../src/app/(protected)/diagnoses/[id]/solve-parts";
+import {
+  StepModeOverride,
+  stepModeFor,
+  type StepMode,
+} from "../src/app/(protected)/diagnoses/[id]/step-bar";
 import {
   PhoneHeader,
   PhoneTabBar,
@@ -197,6 +202,8 @@ type Solve = {
   pageError?: string;
   changed?: number[];
   cheer?: boolean;
+  /** No daily limit (the test accounts): no quota line at all. */
+  unlimited?: boolean;
 };
 /** One question on the page, as diagnosis-view.tsx renders it. */
 export function solveScene({
@@ -213,6 +220,7 @@ export function solveScene({
   pageError,
   changed = [],
   cheer = false,
+  unlimited = false,
 }: Solve) {
   const last = item.position === total;
   const has = (value: AnswerInput) =>
@@ -223,6 +231,7 @@ export function solveScene({
     ...chip,
     changed: changed.includes(chip.position),
   }));
+  const current = item.position - 1;
   return (
     <div className="sv sv-solving sv-tight">
       <SolveContext unit={unit}>
@@ -233,8 +242,9 @@ export function solveScene({
           <SolveHeader
             stage={stage}
             position={item.position}
-            total={total}
-            answered={chips.filter((chip) => chip.state === "answered").length}
+            chips={chips}
+            current={current}
+            open={open}
             quotaZero={stage === 1 && remaining === 0}
             status={<SaveStatus state={save} />}
             action={<ReportButton reported={false} onClick={() => {}} />}
@@ -258,14 +268,16 @@ export function solveScene({
               />
             </>
           )}
+          <QuotaLine
+            stage={stage}
+            quota={
+              unlimited
+                ? { ...quota(remaining), unlimited: true }
+                : quota(remaining)
+            }
+            quotaError={false}
+          />
         </section>
-        <QuestionNav
-          stage={stage}
-          chips={chips}
-          currentId={item.id}
-          open={open}
-          quota={quota(remaining)}
-        />
       </div>
     </div>
   );
@@ -286,13 +298,6 @@ export function passScene(minHeight?: number) {
         >
           <PassCard count={4} />
         </section>
-        <QuestionNav
-          stage={2}
-          chips={chipsOf(4, [])}
-          currentId={null}
-          open={false}
-          quota={quota(1)}
-        />
       </div>
     </div>
   );
@@ -330,6 +335,44 @@ export const solveScenes: { name: string; markup: ReactNode }[] = [
       answer: choose(2),
       answered: [1, 2, 3],
       save: "saved",
+      open: true,
+    }),
+  },
+  {
+    name: "mid",
+    markup: solveScene({
+      item: multiple(12, 12),
+      answer: choose(0),
+      answered: everything.slice(0, 11),
+    }),
+  },
+  {
+    // Went back to 2 with 1~3 answered: 4 (the first not answered) is
+    // reachable, 5 and on are not (decision 2).
+    name: "back",
+    markup: solveScene({
+      item: multiple(2, 2),
+      answer: choose(1),
+      answered: [1, 2, 3],
+      save: "saved",
+    }),
+  },
+  {
+    name: "n20",
+    markup: solveScene({
+      item: multiple(8, 8),
+      answer: choose(0),
+      total: 20,
+      answered: everything.slice(0, 7),
+    }),
+  },
+  {
+    name: "n20-open",
+    markup: solveScene({
+      item: multiple(8, 8),
+      answer: choose(0),
+      total: 20,
+      answered: everything.slice(0, 7),
       open: true,
     }),
   },
@@ -545,6 +588,29 @@ export const dialogScenes: { name: string; markup: ReactNode }[] = [
   },
 ];
 
+/**
+ * The step bar measures itself in the app (`ResizeObserver`); a static
+ * render cannot, so it is drawn grouped, measured here with the real
+ * layout, and drawn again with the mode `stepModeFor` picks.
+ */
+export const withStepMode = (markup: ReactNode, mode: StepMode) => (
+  <StepModeOverride.Provider value={mode}>{markup}</StepModeOverride.Provider>
+);
+export async function stepModeOn(page: Page): Promise<StepMode | null> {
+  const found = await page.evaluate(() => {
+    const row = document.querySelector(".st-row");
+    const list = document.querySelector(".st-steps");
+    return row && list
+      ? {
+          width: row.getBoundingClientRect().width,
+          count: list.children.length,
+          viewport: window.innerWidth,
+        }
+      : null;
+  });
+  return found ? stepModeFor(found.width, found.count, found.viewport) : null;
+}
+
 /** The protected layout around a page: the tab bar after the body (F28). */
 export async function showSolve(
   page: Page,
@@ -552,6 +618,16 @@ export async function showSolve(
   theme: "light" | "dark",
 ) {
   await page.emulateMedia({ colorScheme: theme });
+  await page.setContent(solvePage(withStepMode(markup, "grouped")));
+  const mode = await stepModeOn(page);
+  if (mode === "direct")
+    await page.setContent(solvePage(withStepMode(markup, "direct")));
+  await page.evaluate((mode) => {
+    document.documentElement.dataset.theme = mode;
+  }, theme);
+  await page.evaluate(() => document.fonts.ready);
+}
+function solvePage(markup: ReactNode) {
   const body = renderToStaticMarkup(
     <div className="protected-layout">
       <a className="skip-link" href="#main-content">
@@ -569,11 +645,5 @@ export async function showSolve(
       />
     </div>,
   );
-  await page.setContent(
-    `<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover"><style>${solveStyles}</style><body style="background:var(--color-background-body)"><div data-astryx-theme="concept" style="display:contents">${body}</div></body>`,
-  );
-  await page.evaluate((mode) => {
-    document.documentElement.dataset.theme = mode;
-  }, theme);
-  await page.evaluate(() => document.fonts.ready);
+  return `<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover"><style>${solveStyles}</style><body style="background:var(--color-background-body)"><div data-astryx-theme="concept" style="display:contents">${body}</div></body>`;
 }

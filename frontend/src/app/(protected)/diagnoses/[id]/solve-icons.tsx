@@ -86,3 +86,10 @@ export const DownIcon = () => (
     <path d="m6 9 6 6 6-6" />
   </Icon>
 );
+/** The step bar's "not saved" mark above a cell. */
+export const AlertTinyIcon = () => (
+  <Icon size={12} stroke={4}>
+    <path d="M12 4v10" />
+    <path d="M12 19.5v.5" />
+  </Icon>
+);
