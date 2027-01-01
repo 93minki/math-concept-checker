@@ -4,7 +4,10 @@ import type { Page } from "@playwright/test";
 import type { ReactNode } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { BackLink } from "../src/app/(protected)/diagnoses/[id]/solve-parts";
-import { ReportScreen } from "../src/app/(protected)/diagnoses/[id]/report-view";
+import {
+  ReportScreen,
+  firstShown,
+} from "../src/app/(protected)/diagnoses/[id]/report-view";
 import {
   StepModeOverride,
   stepModeFor,
@@ -19,6 +22,7 @@ import {
 import type { Diagnosis, Item, Report } from "../src/lib/diagnosis-api";
 import {
   backLabels,
+  resultOrder,
   type ReportFailure,
   type ReportFrom,
 } from "../src/lib/report-text";
@@ -488,13 +492,13 @@ export const stateScenes: ReportScene[] = (
 export function sceneMarkup(entry: ReportScene) {
   const from = entry.from ?? "history";
   const at = entry.currentAt;
-  const current =
+  // As the app opens it: the asked one, else the first wrong (F4).
+  const current = firstShown(
+    resultOrder(entry.items),
     entry.items.find(
       (item) => at && item.stage === at[0] && item.position === at[1],
-    ) ??
-    [...entry.items].sort(
-      (a, b) => a.stage - b.stage || a.position - b.position,
-    )[0];
+    )?.id ?? null,
+  );
   const back = backLabels[from];
   return (
     <div className="sv">
@@ -515,7 +519,7 @@ export function sceneMarkup(entry: ReportScene) {
 const withMode = (markup: ReactNode, mode: StepMode) => (
   <StepModeOverride.Provider value={mode}>{markup}</StepModeOverride.Provider>
 );
-function reportPage(markup: ReactNode, section: "learn" | "history") {
+export function reportPage(markup: ReactNode, section: "learn" | "history") {
   const body = renderToStaticMarkup(
     <div className="protected-layout">
       <a className="skip-link" href="#main-content">

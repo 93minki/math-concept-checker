@@ -56,7 +56,7 @@ export function namesList(names: string[], cap = 3) {
 export type ScopeSentence = {
   /** What was measured and how it went. */
   lead: string;
-  /** "다시 볼 개념:" / "더 다져 볼 개념:" and the names. */
+  /** "다시 볼 개념:" and the names (re-critique F15: one word for both). */
   focus: { label: string; names: string } | null;
   /** "3개 개념은 이번에 문제가 없었어요." */
   unmeasured: string | null;
@@ -87,20 +87,21 @@ export function scopeSentence(concepts: Concept[]): ScopeSentence {
   const all = `${none > 0 ? `${total}은` : `${total}을`} 모두`;
   const said: Record<StageKey, string> = {
     deep: "깊이 이해했어요.",
-    basic: "기본은 이해했어요.",
+    // Re-critique F7: "…은 기본은" doubled the topic marker.
+    basic: "기본까지 이해했어요.",
     notyet: "다시 볼 부분이 있어요.",
   };
   let lead: string;
   if (measured.length === 1)
     lead = `${topic(measured[0].name)} ${said[stageKey(measured[0].stage) ?? "notyet"]}`;
   else if (deep.length === measured.length) lead = `${all} 깊이 이해했어요.`;
-  else if (basic.length === measured.length) lead = `${all} 기본은 이해했어요.`;
+  else if (basic.length === measured.length) lead = `${all} ${said.basic}`;
   else if (deep.length > 1)
     lead = `${total} 중 ${deep.length}개는 깊이 이해했어요.`;
   else if (deep.length === 1)
     lead = `${total} 중 ${topic(deep[0].name)} 깊이 이해했어요.`;
   else if (basic.length > 0)
-    lead = `${total} 중 ${basic.length}개는 기본은 이해했어요.`;
+    lead = `${total} 중 ${basic.length}개는 ${said.basic}`;
   else lead = `${all} 다시 볼 부분이 있어요.`;
   const focus =
     notyet.length > 0
@@ -110,7 +111,7 @@ export function scopeSentence(concepts: Concept[]): ScopeSentence {
         }
       : basic.length > 0
         ? {
-            label: "더 다져 볼 개념:",
+            label: "다시 볼 개념:",
             names: namesList(basic.map((concept) => concept.name)),
           }
         : null;
@@ -143,11 +144,11 @@ export function shownSections(report: Report) {
 }
 
 /**
- * F9: "다음 학습 방향" as numbered steps, one per sentence. A sentence ends
- * at ". " outside a formula ("$0.5$" keeps its point).
+ * F9: "다음 학습 방향" split into sentences. A sentence ends at ". "
+ * outside a formula ("$0.5$" keeps its point).
  */
-export function nextSteps(text: string) {
-  const steps: string[] = [];
+export function sentencesOf(text: string) {
+  const sentences: string[] = [];
   let current = "";
   let inMath = false;
   for (let i = 0; i < text.length; i++) {
@@ -159,12 +160,28 @@ export function nextSteps(text: string) {
       /[.!?]/.test(char) &&
       (i === text.length - 1 || /\s/.test(text[i + 1]))
     ) {
-      if (current.trim()) steps.push(current.trim());
+      if (current.trim()) sentences.push(current.trim());
       current = "";
     }
   }
-  if (current.trim()) steps.push(current.trim());
-  return steps;
+  if (current.trim()) sentences.push(current.trim());
+  return sentences;
+}
+
+/** A sentence that asks the student to do something ("…해 보세요."). */
+const isAction = (sentence: string) =>
+  /(?:세요|봐요|해요|봅시다|하자)[.!?]?$/.test(sentence);
+
+/**
+ * Re-critique F8: only what to do is numbered; a sentence that is not an
+ * action ("…은 이번에 측정하지 않았어요.") is a plain note above the steps.
+ */
+export function nextSteps(text: string) {
+  const sentences = sentencesOf(text);
+  return {
+    notes: sentences.filter((sentence) => !isAction(sentence)),
+    steps: sentences.filter(isAction),
+  };
 }
 
 /** A question's result, by shape and words (F4). */
@@ -211,7 +228,7 @@ export const backLabels: Record<ReportFrom, { href: string; label: string }> = {
   history: { href: "/history", label: "지난 기록" },
   reports: { href: "/reports", label: "내 신고" },
 };
-/** The closing's second button; its first is always "다음 단원 고르기". */
+/** The closing's way back, after its first one or two buttons. */
 export const closingSecond: Record<
   ReportFrom,
   { href: string; label: string }
@@ -220,11 +237,54 @@ export const closingSecond: Record<
   history: { href: "/history", label: "지난 기록으로" },
   reports: { href: "/reports", label: "내 신고로" },
 };
-export const closingLines: Record<StageKey, string> = {
-  deep: "잘 이해하고 있어요. 다른 단원도 확인해 볼까요?",
-  basic: "기본은 탄탄해요. 더 다질 개념을 한 번 더 보고 와요.",
-  notyet: "괜찮아요. 위의 개념부터 하나씩 다시 봐요.",
+
+/**
+ * The report's end (re-critique F2, F14): one line and the main thing to
+ * do, matched. 아직 이해 못 함 / 기본 이해 with a wrong question: "틀린
+ * 문제부터 다시 보기" opens the first one on this page, "다음 단원 고르기"
+ * is second. 깊이 이해, or nothing wrong to look at: "다음 단원 고르기".
+ */
+export type ClosingKey = StageKey | "none";
+export type ClosingPlan = {
+  key: ClosingKey;
+  line: string;
+  /** "review": 틀린 문제부터 다시 보기 first; "next": 다음 단원 고르기. */
+  first: "review" | "next";
 };
+export function closingPlan(stage: string | null, wrong: number): ClosingPlan {
+  const key = stageKey(stage) ?? "none";
+  if (key === "none")
+    return {
+      key,
+      line: "이번엔 잴 문제가 없었어요. 다른 단원을 골라 볼까요?",
+      first: "next",
+    };
+  if (key === "deep")
+    return {
+      key,
+      line: "잘 이해하고 있어요. 다른 단원도 확인해 볼까요?",
+      first: "next",
+    };
+  if (wrong > 0)
+    return {
+      key,
+      line:
+        key === "basic"
+          ? "기본은 탄탄해요. 틀린 문제부터 다시 보며 다져 봐요."
+          : "괜찮아요. 틀린 문제부터 하나씩 다시 봐요.",
+      first: "review",
+    };
+  // 기본 이해 with nothing wrong: 심화 was not solved or not ready yet.
+  return {
+    key,
+    line:
+      key === "basic"
+        ? "기본은 탄탄해요. 다른 단원도 확인해 볼까요?"
+        : "괜찮아요. 위의 개념부터 하나씩 다시 봐요.",
+    first: "next",
+  };
+}
+export const reviewLabel = "틀린 문제부터 다시 보기";
 
 /** The note under the verdict for a diagnosis that ended early. */
 export function endedNote(
@@ -240,10 +300,8 @@ export function endedNote(
 
 /** F12: what a failed report says, by the server's code. */
 export type ReportFailure = "failed" | "answers_changed" | "no_report";
-export const failureWords: Record<
-  ReportFailure,
-  { title: string; body: string; action: string }
-> = {
+export type FailureWords = { title: string; body: string; action: string };
+export const failureWords: Record<ReportFailure, FailureWords> = {
   failed: {
     title: "리포트를 만들지 못했어요",
     body: "답과 채점 결과는 저장돼 있어요. 잠시 뒤 다시 시도해 주세요. 문제별 결과는 아래에서 지금 볼 수 있어요.",
@@ -260,3 +318,25 @@ export const failureWords: Record<
     action: "새로 고침",
   },
 };
+/**
+ * Re-critique F10: a retry that fails again says so, so the words (and
+ * what the alert reads out) change.
+ */
+export function failureText(
+  failure: ReportFailure,
+  retried: boolean,
+): FailureWords {
+  const words = failureWords[failure];
+  if (!retried || failure === "no_report") return words;
+  return failure === "failed"
+    ? {
+        title: "다시 시도했지만 또 만들지 못했어요",
+        body: "답과 채점 결과는 저장돼 있어요. 조금 더 기다렸다가 다시 시도해 주세요. 문제별 결과는 아래에서 지금 볼 수 있어요.",
+        action: "다시 시도",
+      }
+    : {
+        title: "다시 시도했지만 답이 또 바뀌었어요",
+        body: "다른 창에서 아직 답을 고치고 있을 수 있어요. 그 창을 닫고 다시 시도해 주세요.",
+        action: "다시 시도",
+      };
+}

@@ -1,7 +1,13 @@
 "use client";
 import { Button } from "@astryxdesign/core/Button";
 import { useRouter } from "next/navigation";
-import { useCallback, useEffect, useRef, useState } from "react";
+import {
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from "react";
 import { MathText } from "@/components/math-text";
 import { ProblemText } from "@/components/problem-text";
 import { Figure } from "@/components/figure";
@@ -38,20 +44,43 @@ import {
   ReportClosing,
   ReportFailureBox,
   ReportHead,
+  ReportHold,
   ReportSide,
   ReportWaiting,
 } from "./report-parts";
 import { ResultMark } from "./solve-icons";
 import "./report.css";
 
-/** F12: the server's code says which failure it is. */
+/**
+ * F12: the server's code says which failure it is. Re-critique F11: a 409
+ * without a code, or with one this screen does not know, is a plain
+ * failure (its words promise nothing about answers).
+ */
 export function failureOf(error: unknown): ReportFailure {
   if (!(error instanceof ApiError) || error.status !== 409) return "failed";
   const code =
     error.detail && typeof error.detail === "object" && "code" in error.detail
       ? error.detail.code
       : null;
-  return code === "no_report" ? "no_report" : "answers_changed";
+  return code === "no_report" || code === "answers_changed" ? code : "failed";
+}
+
+/**
+ * Re-critique F1, F23: a report that is already there (a reopened
+ * diagnosis) usually comes within this, so the "쓰고 있어요" box is only
+ * shown after it — no box that flashes and no arrival read out (on the
+ * dev server GET /report of a stored report took about 0.3s, 2027-01-01).
+ */
+export const waitDelay = 1000;
+
+/** The first question shown: `?item=`, else the first wrong one (F4). */
+export function firstShown(ordered: Item[], asked: number | null) {
+  return (
+    ordered.find((item) => item.id === asked) ??
+    ordered.find((item) => resultOf(item) === "bad") ??
+    ordered[0] ??
+    null
+  );
 }
 
 /** "중1 · 1단원 · 11월 13일에 시작 · 완료" (F16: one line under the h1). */
@@ -78,13 +107,16 @@ export default function ReportView({
   const [items, setItems] = useState(diagnosis.items);
   const [report, setReport] = useState<Report | null>(null);
   const [failure, setFailure] = useState<ReportFailure | null>(null);
+  const [retried, setRetried] = useState(false);
   const [busy, setBusy] = useState(true);
+  /** Loading, before `waitDelay`: nothing below the name yet (F1). */
+  const [quiet, setQuiet] = useState(true);
   const [spoken, setSpoken] = useState("");
   const reports = useReportDialog();
   const ordered = resultOrder(items);
   const asked = ordered.find((item) => item.id === focusItem);
   const [currentId, setCurrentId] = useState<number | null>(
-    asked?.id ?? ordered[0]?.id ?? null,
+    firstShown(ordered, focusItem)?.id ?? null,
   );
   const current =
     ordered.find((item) => item.id === currentId) ?? ordered[0] ?? null;
@@ -93,28 +125,76 @@ export default function ReportView({
   const failRef = useRef<HTMLDivElement>(null);
   /** After a pick: where focus goes once the question is shown. */
   const pending = useRef<"heading" | "nav" | null>(null);
-  const load = useCallback(async () => {
-    setBusy(true);
-    setFailure(null);
-    try {
-      const result = await getReport(diagnosis.id);
-      if (diagnosis.status === "aborted")
-        setItems((await getDiagnosis(diagnosis.id)).items);
-      setReport(result);
-      // F23: the arrival is read out, the verdict first.
-      setSpoken(
-        `리포트를 다 썼어요. ${verdictText(diagnosis.unit.name, result.unit_stage)}`,
-      );
-    } catch (e) {
-      if (!authRedirect(e, router.push)) setFailure(failureOf(e));
-    } finally {
-      setBusy(false);
-    }
-  }, [diagnosis.id, diagnosis.status, diagnosis.unit.name, router]);
+  /** The "쓰고 있어요" box was on screen (so the arrival is news, F23). */
+  const waited = useRef(false);
+  /**
+   * Where the results were on screen when the report came (F1): kept
+   * there by code too, since Safari has no scroll anchoring.
+   */
+  const anchor = useRef<number | null>(null);
+  const load = useCallback(
+    async (again = false) => {
+      setBusy(true);
+      setFailure(null);
+      setRetried(again);
+      try {
+        const started = performance.now();
+        const result = await getReport(diagnosis.id);
+        // A diagnosis ended in stage 2 is graded when its report is made,
+        // so its questions are read again. A report that came quickly was
+        // already there (the questions are as they were): it is drawn now
+        // and the questions refresh after; one that was written waits for
+        // them, so the results never show the old state.
+        const stopped = diagnosis.status === "aborted";
+        const quick = performance.now() - started < waitDelay;
+        if (stopped && !quick)
+          setItems((await getDiagnosis(diagnosis.id)).items);
+        const results = resultsRef.current;
+        const top = results?.getBoundingClientRect().top;
+        anchor.current =
+          top !== undefined && window.scrollY > 0 && top < window.innerHeight
+            ? top
+            : null;
+        setReport(result);
+        if (stopped && quick)
+          void getDiagnosis(diagnosis.id)
+            .then((fresh) => setItems(fresh.items))
+            .catch(() => {});
+        // F23: a report written while the student waited is read out,
+        // the verdict first; a reopened one is not.
+        if (waited.current)
+          setSpoken(
+            `리포트를 다 썼어요. ${verdictText(diagnosis.unit.name, result.unit_stage)}`,
+          );
+      } catch (e) {
+        if (!authRedirect(e, router.push)) setFailure(failureOf(e));
+      } finally {
+        setBusy(false);
+      }
+    },
+    [diagnosis.id, diagnosis.status, diagnosis.unit.name, router],
+  );
   useEffect(() => {
     const timer = window.setTimeout(() => void load(), 0);
-    return () => window.clearTimeout(timer);
+    const wait = window.setTimeout(() => {
+      waited.current = true;
+      setQuiet(false);
+    }, waitDelay);
+    return () => {
+      window.clearTimeout(timer);
+      window.clearTimeout(wait);
+    };
   }, [load]);
+  // F1: the summary took the place kept for it; if the student was reading
+  // the results, they stay where they were on screen.
+  useLayoutEffect(() => {
+    const before = anchor.current;
+    anchor.current = null;
+    const results = resultsRef.current;
+    if (before === null || !report || !results) return;
+    const moved = results.getBoundingClientRect().top - before;
+    if (Math.abs(moved) > 0.5) window.scrollBy(0, moved);
+  }, [report]);
   useEffect(() => {
     if (failure) failRef.current?.focus({ preventScroll: true });
   }, [failure]);
@@ -176,16 +256,22 @@ export default function ReportView({
         items={items}
         report={report}
         busy={busy}
+        quiet={quiet}
         failure={failure}
+        retried={retried}
         current={current}
         spoken={spoken}
         from={from}
         reported={!!openReport}
         onPick={pick}
         onResults={showResults}
-        onRetry={() =>
-          failure === "no_report" ? window.location.reload() : void load()
-        }
+        onRetry={() => {
+          if (failure === "no_report") return window.location.reload();
+          // The student asked: the waiting box shows at once.
+          waited.current = true;
+          setQuiet(false);
+          void load(true);
+        }}
         onReport={() =>
           current &&
           reports.openFor({
@@ -211,7 +297,9 @@ export function ReportScreen({
   items,
   report,
   busy,
+  quiet = false,
   failure,
+  retried = false,
   current,
   spoken = "",
   from,
@@ -226,7 +314,11 @@ export function ReportScreen({
   items: Item[];
   report: Report | null;
   busy: boolean;
+  /** Loading, before the waiting box shows: only the name (F1). */
+  quiet?: boolean;
   failure: ReportFailure | null;
+  /** The failure came after "다시 시도" (re-critique F10). */
+  retried?: boolean;
   current: Item | null;
   spoken?: string;
   from: ReportFrom;
@@ -245,8 +337,12 @@ export function ReportScreen({
   const info = reportInfo(diagnosis);
   const note = endedNote(diagnosis);
   const at = current ? ordered.findIndex((item) => item.id === current.id) : -1;
-  const bad = ordered.filter((item) => resultOf(item) === "bad").length;
+  const wrong = ordered.filter((item) => resultOf(item) === "bad");
+  const bad = wrong.length;
   const allRight = ordered.every((item) => resultOf(item) === "ok");
+  const waiting = busy && !quiet;
+  // Re-critique F2: "틀린 문제부터 다시 보기" opens the first wrong one.
+  const review = () => wrong[0] && onPick(wrong[0].id, "heading");
   return (
     <div className="rp">
       <div className="rp-top">
@@ -256,10 +352,11 @@ export function ReportScreen({
           info={info}
           note={note}
         />
-        {busy && <ReportWaiting onResults={onResults} />}
+        {waiting && <ReportWaiting onResults={onResults} />}
         {failure && (
           <ReportFailureBox
             failure={failure}
+            retried={retried}
             boxRef={refs?.fail}
             action={onRetry}
           />
@@ -268,13 +365,24 @@ export function ReportScreen({
       <p className="visually-hidden" role="status" aria-live="polite">
         {spoken}
       </p>
+      {waiting && <ReportHold />}
       {report && (
         <div className="rp-body">
-          <ConceptList report={report} items={items} onPick={onPick} />
-          <ReportSide report={report} onResults={onResults} />
+          <ConceptList
+            report={report}
+            items={items}
+            onPick={onPick}
+            onResults={onResults}
+          />
+          <ReportSide
+            report={report}
+            wrong={bad}
+            onReview={review}
+            onResults={onResults}
+          />
         </div>
       )}
-      {current && (
+      {current && !(busy && quiet) && (
         <section
           className="rp-results"
           id="rp-results"
@@ -288,7 +396,7 @@ export function ReportScreen({
             <p className="rp-missed">
               {bad > 0 ? (
                 <>
-                  틀린 문제 <strong>{bad}개</strong>
+                  다시 볼 문제 <strong>{bad}개</strong>
                 </>
               ) : allRight ? (
                 "모두 맞았어요"
@@ -334,7 +442,14 @@ export function ReportScreen({
           </article>
         </section>
       )}
-      {report && <ReportClosing stage={report.unit_stage} from={from} />}
+      {report && (
+        <ReportClosing
+          stage={report.unit_stage}
+          wrong={bad}
+          from={from}
+          onReview={review}
+        />
+      )}
     </div>
   );
 }
@@ -342,7 +457,7 @@ export function ReportScreen({
 /** The problem sheet, fixed light colors (DESIGN.md "문제 판은 Astryx 밖"). */
 function Sheet({ item }: { item: Item }) {
   return (
-    <div className="problem-sheet stack">
+    <div className="problem-sheet rp-sheet stack">
       <div className="question">
         <ProblemText text={item.body} />
         {item.figure && <Figure figure={item.figure} />}

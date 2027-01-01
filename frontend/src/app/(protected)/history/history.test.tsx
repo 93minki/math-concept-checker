@@ -640,7 +640,8 @@ test.each([
       level: 1,
       name: "이해도 리포트",
     });
-    expect(screen.getByText(line)).toBeTruthy();
+    // Re-critique F18: the line's end is one group (spans inside).
+    expect(document.querySelector(".rp-name p")?.textContent).toBe(line);
     await waitFor(() => expect(document.activeElement).toBe(title));
     expect(scrollTo).toHaveBeenCalledWith(0, 0);
     expect(document.title).toBe("문자의 사용과 식 리포트 · 수학 개념 체커");

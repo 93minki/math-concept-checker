@@ -12,12 +12,12 @@ import {
 } from "./report-scenes";
 
 // 리포트 화면 (plan #66): the mockup's scenes and the account states that
-// differ, as static renders. Screenshots go to experiments/report-build/
+// differ, as static renders. Screenshots go to experiments/report-build2/
 // (git-ignored) for the visual check.
 const widthsFor = (project: string) =>
   project === "mobile" ? [360, 320] : [1904, 1280];
 const heightFor = (width: number) => (width === 1904 ? 965 : 800);
-const shots = resolve("../experiments/report-build");
+const shots = resolve("../experiments/report-build2");
 mkdirSync(shots, { recursive: true });
 const overflowX = (page: Page) =>
   page.evaluate(
@@ -26,8 +26,8 @@ const overflowX = (page: Page) =>
       document.documentElement.clientWidth,
   );
 
-/** Non-text paint (fill, else inset edge, else dashed gradient, else the
- * mark's color) against what is painted behind it. */
+/** Non-text paint (fill, else border, else inset edge, else dashed
+ * gradient, else the mark's color) against what is painted behind it. */
 function paintContrast(nodes: Element[]) {
   const context = document.createElement("canvas").getContext("2d")!;
   const paint = (color: string) => {
@@ -57,14 +57,23 @@ function paintContrast(nodes: Element[]) {
     const gradient = /(rgba?\([^)]*\)|oklch\([^)]*\)|color\([^)]*\))/.exec(
       style.backgroundImage,
     );
+    // A dashed outline (not answered, re-critique F26) is its border.
+    const border =
+      style.borderTopStyle !== "none" && parseFloat(style.borderTopWidth) > 0;
+    // A chip is a filled card; its outline is what tells it apart.
+    const chip = node.classList.contains("sv-chip");
     paint(
-      visible(style.backgroundColor)
-        ? style.backgroundColor
-        : shadow && shadow !== "none"
-          ? shadow.slice(0, shadow.search(/\)\s/) + 1)
-          : gradient
-            ? gradient[1]
-            : style.color,
+      chip
+        ? style.borderTopColor
+        : visible(style.backgroundColor)
+          ? style.backgroundColor
+          : border
+            ? style.borderTopColor
+            : shadow && shadow !== "none"
+              ? shadow.slice(0, shadow.search(/\)\s/) + 1)
+              : gradient
+                ? gradient[1]
+                : style.color,
     );
     const fill = pixel();
     const [a, b] = [lum(back), lum(fill)];
@@ -142,7 +151,7 @@ async function checkScene(page: Page, entry: ReportScene, label: string) {
   // F14: stage cells (the empty ones too) and the result map read 3:1.
   const cells = await page
     .locator(
-      ".rp-bar i, .rp-mini i, .rp .st-seg, .rp .st-flag, .rp-evid svg, .rp .sv-mark",
+      ".rp-bar i, .rp-mini i, .rp .st-seg, .rp .st-flag, .rp-evid svg, .rp .sv-mark, .rp .sv-chip[data-r=none]",
     )
     .evaluateAll(paintContrast);
   if (entry.report) expect(cells.length, label).toBeGreaterThan(0);

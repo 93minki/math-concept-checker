@@ -1142,7 +1142,9 @@ test("2단계 중단 리포트 생성 뒤 갱신된 문제 결과를 보여 준�
   mocks.getReport.mockResolvedValue(report);
   render(<DiagnosisView id="d" />);
   expect(await screen.findByText("맞았어요")).toBeTruthy();
-  expect(screen.getByText(/ · 기간이 지나 끝났어요$/)).toBeTruthy();
+  expect(document.querySelector(".rp-name p")?.textContent).toMatch(
+    / · 기간이 지나 끝났어요$/,
+  );
 });
 
 test("그림 보기는 선택 가능한 2열 배치 영역에 표시한다", async () => {
@@ -1333,9 +1335,11 @@ test("2단계에서 확인 후 직접 끝내고 리포트로 이동한다", asyn
   await waitFor(() => expect(document.activeElement).toBe(keep));
   fireEvent.click(within(dialog).getByRole("button", { name: "리포트 보기" }));
   await waitFor(() => expect(mocks.stopStage2).toHaveBeenCalledWith("d"));
-  expect(
-    await screen.findByText(/ · 완료 · 심화 일부만 풀었어요$/),
-  ).toBeTruthy();
+  await waitFor(() =>
+    expect(document.querySelector(".rp-name p")?.textContent).toMatch(
+      / · 완료 · 심화 일부만 풀었어요$/,
+    ),
+  );
 });
 
 test("처음 학년은 이 기기에서 마지막에 고른 학년, 없으면 진행 중인 학년이다", async () => {

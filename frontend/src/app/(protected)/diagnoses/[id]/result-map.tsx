@@ -101,20 +101,21 @@ export default function ResultMap({
                               onClick={() => onPick(item.id)}
                             >
                               <span className="st-lane" aria-hidden="true">
-                                {now ? (
+                                {now && (
                                   <span className="st-num">
                                     {item.position}
                                   </span>
-                                ) : (
-                                  result === "bad" && (
-                                    <span className="st-flag" data-k="bad">
-                                      <ResultMark
-                                        kind="bad"
-                                        size={12}
-                                        stroke={3.2}
-                                      />
-                                    </span>
-                                  )
+                                )}
+                                {/* Re-critique F27: the cross stays on the
+                                    wrong question being shown too. */}
+                                {result === "bad" && (
+                                  <span className="st-flag" data-k="bad">
+                                    <ResultMark
+                                      kind="bad"
+                                      size={12}
+                                      stroke={3.2}
+                                    />
+                                  </span>
                                 )}
                               </span>
                               <span className="st-seg" aria-hidden="true" />

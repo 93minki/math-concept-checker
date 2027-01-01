@@ -42,9 +42,12 @@
 }
 
 /* ---------- Verdict head (F2, F7, F16, F3, F13) ---------- */
+/* Re-critique F17: the text column stops at a reading width and the
+   mascot sits right after it, not at the far edge of a wide screen. */
 .rp-head {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
+  grid-template-columns: minmax(0, 46rem) auto;
+  justify-content: start;
   column-gap: var(--spacing-6);
   row-gap: var(--spacing-3);
   align-items: start;
@@ -67,6 +70,13 @@
   color: var(--color-text-secondary);
   font-size: 0.875rem;
   line-height: 1.4;
+}
+/* Re-critique F18: the date and the status move to the next line as one. */
+.rp-when {
+  display: inline-block;
+}
+.rp-nowrap {
+  white-space: nowrap;
 }
 .study-page .rp-verdict {
   color: var(--color-text-primary);
@@ -301,6 +311,36 @@
 .rp-evid a:is([data-r="bad"], [data-r="none"]) svg {
   color: var(--color-text-secondary);
 }
+/* Re-critique F20: not answered in words, not a dash. */
+.rp-evid-none {
+  color: var(--color-text-secondary);
+  font-size: 0.8125rem;
+  font-weight: 600;
+}
+/* Re-critique F9: one Tab past the concepts' question links, seen only
+   while focused (clipped, so it keeps its 44px size and takes no room). */
+.rp-concept-sec {
+  position: relative;
+}
+.rp-skip {
+  position: absolute;
+  z-index: 2;
+  top: 0;
+  left: 0;
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  padding: 0 var(--spacing-4);
+  border-radius: var(--radius-element);
+  background: var(--color-accent);
+  color: var(--color-on-accent);
+  font-weight: 700;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+.rp-skip:focus {
+  clip-path: none;
+}
 /* Misconceptions inside their concept (F8, F10). */
 .rp-mis {
   display: grid;
@@ -373,6 +413,42 @@
 .rp-next li {
   color: var(--color-text-primary);
 }
+/* Re-critique F5: the AI's paragraphs, folded (the concepts carry the
+   misconceptions, the head the concepts to look at again). */
+.rp-more {
+  display: grid;
+  gap: var(--spacing-3);
+}
+.rp-more summary {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-height: 44px;
+  color: var(--color-text-accent);
+  font-size: 0.9375rem;
+  font-weight: 600;
+  cursor: pointer;
+  list-style: none;
+}
+.rp-more summary::-webkit-details-marker {
+  display: none;
+}
+.rp-more summary svg {
+  transition: rotate 160ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+.rp-more[open] summary svg {
+  rotate: 180deg;
+}
+.rp-more section {
+  display: grid;
+  gap: var(--spacing-1);
+  margin-top: var(--spacing-2);
+}
+.study-page .rp-more h3 {
+  color: var(--color-text-primary);
+  font-size: 1rem;
+  font-weight: 700;
+}
 .rp-actions {
   display: flex;
   flex-wrap: wrap;
@@ -438,10 +514,14 @@
 .rp li[data-r="bad"] .st-seg {
   box-shadow: inset 0 0 0 2px var(--rp-empty-edge);
 }
+/* Re-critique F26: not answered is as tall as the others, a dashed 3:1
+   outline (wrong is a solid one with a cross). */
 .rp li[data-r="none"] .st-seg {
-  height: 4px;
-  background: linear-gradient(90deg, var(--rp-empty-edge) 60%, transparent 0);
-  background-size: 6px 100%;
+  box-sizing: border-box;
+  height: 8px;
+  border: 2px dashed var(--rp-empty-edge);
+  border-radius: 3px;
+  background: none;
 }
 .rp li[data-current] .st-seg {
   height: 14px;
@@ -458,9 +538,6 @@
 .rp .st-flag[data-k="bad"] {
   margin-bottom: 1px;
   color: var(--color-text-secondary);
-}
-.rp li[data-current] .st-flag {
-  display: none;
 }
 .study-page
   .rp
@@ -485,7 +562,7 @@
   color: var(--color-text-secondary);
 }
 .study-page .rp .sv-chip[data-r="none"] {
-  border-style: dashed;
+  border: 2px dashed var(--rp-empty-edge);
   color: var(--color-text-secondary);
 }
 .rp .sv-chip[aria-current="step"] .sv-mark {
@@ -748,8 +825,35 @@
   padding-inline: var(--spacing-6);
 }
 
+/* F1: the summary's place while the report is written, a screen tall so
+   the results start below the first screen and do not move when it comes. */
+.rp-hold {
+  display: grid;
+  align-content: start;
+  gap: var(--spacing-3);
+  min-height: 100svh;
+}
+.rp-hold i {
+  display: block;
+  height: 1.25rem;
+  border-radius: var(--radius-element);
+  background: color-mix(in srgb, var(--color-text-primary) 6%, transparent);
+}
+.rp-hold i:nth-child(1) {
+  width: min(100%, 14rem);
+}
+.rp-hold i:nth-child(2) {
+  height: 7rem;
+  border-radius: var(--radius-container);
+}
+.rp-hold i:nth-child(3) {
+  height: 7rem;
+  border-radius: var(--radius-container);
+}
+
 @media (prefers-reduced-motion: reduce) {
   .rp-how summary svg,
+  .rp-more summary svg,
   .rp-map-toggle svg {
     transition: none;
   }

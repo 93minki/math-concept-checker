@@ -13,7 +13,7 @@ import {
   type Item,
   type Report,
 } from "@/lib/diagnosis-api";
-import ReportView from "./report-view";
+import ReportView, { failureOf, waitDelay } from "./report-view";
 import ResultMap from "./result-map";
 import { StepModeOverride } from "./step-bar";
 
@@ -167,7 +167,33 @@ test("판정이 제목 크기 한 줄이고 숫자 점수는 없다 (F2, F3)", a
   expect(scope.textContent).toContain("다시 볼 개념: 소수와 합성수");
   expect(scope.textContent).toContain("1개 개념은 이번에 문제가 없었어요.");
   expect(document.body.textContent).not.toMatch(/\d+\s*(점|%)/);
-  // F23: the arrival is read out.
+  // Re-critique F23: a report that was already there is not announced.
+  expect(document.body.textContent).not.toContain("리포트를 다 썼어요");
+  expect(document.querySelector(".rp-wait")).toBeNull();
+});
+
+test("기다리게 한 리포트만 도착을 읽는다 (재크리틱 F1, F23)", async () => {
+  let arrive: (value: Report) => void = () => {};
+  mocks.getReport.mockReturnValue(
+    new Promise<Report>((resolve) => {
+      arrive = resolve;
+    }),
+  );
+  render(<ReportView diagnosis={diagnosis} />);
+  // Before the short delay: only the name, no box and no results yet.
+  expect(document.querySelector(".rp-wait")).toBeNull();
+  expect(screen.queryByRole("heading", { name: "문제별 결과" })).toBeNull();
+  const wait = await screen.findByRole(
+    "heading",
+    { name: "리포트를 쓰고 있어요" },
+    { timeout: waitDelay + 1000 },
+  );
+  expect(wait).toBeTruthy();
+  expect(document.querySelector(".rp-hold")).toBeTruthy();
+  expect(screen.getByRole("heading", { name: "문제별 결과" })).toBeTruthy();
+  arrive(report);
+  await screen.findByRole("heading", { level: 2, name: /소인수분해,/ });
+  expect(document.querySelector(".rp-hold")).toBeNull();
   expect(
     screen
       .getAllByRole("status")
@@ -175,6 +201,15 @@ test("판정이 제목 크기 한 줄이고 숫자 점수는 없다 (F2, F3)", a
         node.textContent?.startsWith("리포트를 다 썼어요. 소인수분해, 아직"),
       ),
   ).toBe(true);
+});
+
+test("정보 줄 끝의 날짜와 상태는 한 묶음이다 (재크리틱 F18)", async () => {
+  await show();
+  const line = document.querySelector(".rp-name p")!;
+  expect(line.textContent).toMatch(/^중1 · 1단원 · .+에 시작 · 완료$/);
+  expect(line.querySelector(".rp-when .rp-nowrap")?.textContent).toBe(
+    "시작 · 완료",
+  );
 });
 
 test("개념 순서와 말투: 측정 못 한 개념은 맨 아래, 오개념은 …했을 수 있어요 (F10)", async () => {
@@ -191,17 +226,20 @@ test("개념 순서와 말투: 측정 못 한 개념은 맨 아래, 오개념은
   ).toBeTruthy();
 });
 
-test("AI 문단은 진단 → 헷갈린 부분 → 번호 매긴 다음 학습 방향, 빈 절은 숨긴다 (F8, F9)", async () => {
+test("다음 학습 방향만 펼쳐 두고 AI 설명은 접는다, 빈 절은 숨긴다 (F8, F9, 재크리틱 F5)", async () => {
   await show();
   const headings = [...document.querySelectorAll(".rp-side h2")].map(
     (node) => node.textContent,
   );
-  expect(headings).toEqual([
-    "이해하지 못한 부분",
-    "헷갈렸을 수 있는 부분",
-    "다음 학습 방향",
-  ]);
+  expect(headings).toEqual(["다음 학습 방향"]);
   expect(document.querySelectorAll(".rp-next li")).toHaveLength(2);
+  // The misconceptions are in their concept; the AI's paragraphs folded.
+  const more = document.querySelector<HTMLDetailsElement>("details.rp-more")!;
+  expect(more.open).toBe(false);
+  expect(
+    [...more.querySelectorAll("h3")].map((node) => node.textContent),
+  ).toEqual(["이해하지 못한 부분", "헷갈렸을 수 있는 부분"]);
+  expect(document.querySelectorAll(".rp-mis")).toHaveLength(1);
   cleanup();
   await show(
     {},
@@ -220,6 +258,7 @@ test("AI 문단은 진단 → 헷갈린 부분 → 번호 매긴 다음 학습 �
     [...document.querySelectorAll(".rp-side h2")].map((n) => n.textContent),
   ).toEqual(["다음 학습 방향"]);
   expect(document.querySelector(".rp-next ol")).toBeNull();
+  expect(document.querySelector("details.rp-more")).toBeNull();
 });
 
 test("관련 문제 링크는 그 문제를 열고 제목에 포커스한다 (F4)", async () => {
@@ -288,6 +327,10 @@ test.each(["direct", "grouped"] as const)(
         screen.getByRole("button", { name: "문제 번호로 고르기" }),
       );
     }
+    // Re-critique F27: the wrong question being shown keeps its cross.
+    const now = document.querySelector(".st-steps li[data-current]")!;
+    expect(now.querySelector(".st-num")?.textContent).toBe("1");
+    expect(now.querySelector('.st-flag[data-k="bad"]')).toBeTruthy();
     const names = screen
       .getAllByRole("button", { name: /문제 \d번, / })
       .map((node) => node.getAttribute("aria-label"));
@@ -375,14 +418,20 @@ test.each([
   }
 });
 
-test("쓰는 중에는 문제별 결과를 먼저 볼 수 있다고 말한다 (F15)", () => {
+test("쓰는 중에는 문제별 결과를 먼저 볼 수 있다고 말한다 (F15, 재크리틱 F12)", async () => {
   mocks.getReport.mockReturnValue(new Promise(() => {}));
   render(<ReportView diagnosis={diagnosis} />);
+  await screen.findByRole(
+    "heading",
+    { name: "리포트를 쓰고 있어요" },
+    { timeout: waitDelay + 1000 },
+  );
   const wait = document.querySelector(".rp-wait")!;
   expect(wait.getAttribute("role")).toBe("status");
   expect(wait.textContent).toContain(
     "문제별 결과는 아래에서 먼저 볼 수 있어요",
   );
+  expect(wait.textContent).toContain("조금 걸릴 수 있어요");
   expect(
     screen.getByRole("heading", { level: 1, name: "이해도 리포트" }),
   ).toBeTruthy();
@@ -403,6 +452,107 @@ test.each([
   expect(
     within(end).getByRole("link", { name: label }).getAttribute("href"),
   ).toBe(href);
+});
+
+test("아직 이해 못 함이면 틀린 문제부터 다시 보기가 주 버튼이고 첫 틀린 문제를 연다 (재크리틱 F2)", async () => {
+  await show();
+  const end = screen.getByRole("region", { name: "리포트 끝" });
+  expect(end.textContent).toContain("틀린 문제부터 하나씩 다시 봐요.");
+  const buttons = within(end)
+    .getAllByRole("button")
+    .concat(within(end).getAllByRole("link"));
+  expect(buttons.map((node) => node.textContent)).toEqual([
+    "틀린 문제부터 다시 보기",
+    "다음 단원 고르기",
+    "지난 기록으로",
+  ]);
+  // The summary's end follows the same rule.
+  const side = document.querySelector(".rp-side .rp-actions")!;
+  expect(side.firstElementChild?.textContent).toBe("틀린 문제부터 다시 보기");
+  fireEvent.click(screen.getByRole("button", { name: "다음 문제" }));
+  fireEvent.click(
+    within(end).getByRole("button", { name: "틀린 문제부터 다시 보기" }),
+  );
+  const title = screen.getByRole("heading", {
+    level: 3,
+    name: "기본 문제 1번",
+  });
+  await waitFor(() => expect(document.activeElement).toBe(title));
+});
+
+test("깊이 이해면 다음 단원 고르기가 주 버튼이다 (재크리틱 F2)", async () => {
+  await show(
+    {},
+    {
+      ...report,
+      unit_stage: "깊이 이해",
+      concepts: [concept("거듭제곱", "깊이 이해", [2, 3])],
+    },
+  );
+  const end = screen.getByRole("region", { name: "리포트 끝" });
+  expect(
+    within(end).queryByRole("button", { name: "틀린 문제부터 다시 보기" }),
+  ).toBeNull();
+  expect(end.textContent).toContain("다른 단원도 확인해 볼까요?");
+});
+
+test("처음 여는 문제는 첫 틀린 문제, ?item=이 있으면 그 문제 (재크리틱 F4)", async () => {
+  const first = [mc(1, 1, 1, 3), mc(2, 1, 2, 2), mc(3, 2, 1, 2)];
+  await show({ diagnosis: { ...diagnosis, items: first } });
+  expect(document.getElementById("rp-q-title")?.textContent).toBe(
+    "기본 문제 2번",
+  );
+  cleanup();
+  await show({ diagnosis: { ...diagnosis, items: first }, focusItem: 3 });
+  expect(document.getElementById("rp-q-title")?.textContent).toBe(
+    "심화 문제 1번",
+  );
+});
+
+test("관련 문제의 안 푼 문제는 글자로, 결과 머리는 다시 볼 문제 수 (재크리틱 F20, F21)", async () => {
+  await show();
+  const link = screen.getByRole("link", {
+    name: "심화 2번, 풀지 않음, 그 문제로",
+  });
+  expect(link.textContent).toBe("심화 2번안 풂");
+  expect(document.querySelector(".rp-missed")?.textContent).toBe(
+    "다시 볼 문제 1개",
+  );
+});
+
+test("개념 목록 앞에 문제별 결과로 건너뛰는 링크가 있다 (재크리틱 F9)", async () => {
+  await show();
+  const skip = screen.getByRole("link", { name: "문제별 결과로 건너뛰기" });
+  const concepts = document.querySelector(".rp-concepts")!;
+  expect(
+    skip.compareDocumentPosition(concepts) & Node.DOCUMENT_POSITION_FOLLOWING,
+  ).toBeTruthy();
+  fireEvent.click(skip);
+  await waitFor(() => expect(document.activeElement?.id).toBe("rp-q-title"));
+});
+
+test("코드 없는·모르는 409는 일반 실패다 (재크리틱 F11)", () => {
+  expect(failureOf(new ApiError(409))).toBe("failed");
+  expect(failureOf(new ApiError(409, { code: "other" }))).toBe("failed");
+  expect(failureOf(new ApiError(409, { code: "answers_changed" }))).toBe(
+    "answers_changed",
+  );
+  expect(failureOf(new ApiError(409, { code: "no_report" }))).toBe("no_report");
+});
+
+test("다시 시도도 실패하면 다른 글로 알린다 (재크리틱 F10)", async () => {
+  mocks.getReport.mockRejectedValue(
+    new ApiError(503, { code: "report_failed" }),
+  );
+  render(<ReportView diagnosis={diagnosis} />);
+  const alert = await screen.findByRole("alert");
+  expect(alert.textContent).toContain("리포트를 만들지 못했어요");
+  fireEvent.click(within(alert).getByRole("button", { name: "다시 시도" }));
+  expect(
+    await screen.findByRole("heading", {
+      name: "다시 시도했지만 또 만들지 못했어요",
+    }),
+  ).toBeTruthy();
 });
 
 test("기간이 지나 끝난 리포트는 답한 문제까지로 만들었다고 말한다", async () => {

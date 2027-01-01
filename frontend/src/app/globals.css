@@ -424,7 +424,8 @@ h4:not(.astryx-heading) {
 .report-choice-label {
   margin-left: auto;
   flex-shrink: 0;
-  font-size: 0.8rem;
+  /* Report re-critique F19: 14px, not 12.8px. */
+  font-size: 0.875rem;
   font-weight: bold;
 }
 .report-choice-correct .report-choice-label {

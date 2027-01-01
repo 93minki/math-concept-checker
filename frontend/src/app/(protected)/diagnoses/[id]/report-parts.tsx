@@ -1,23 +1,26 @@
 import { Button } from "@astryxdesign/core/Button";
+import { useLayoutEffect, useRef } from "react";
 import Mascot, { type MascotMood } from "@/components/mascot";
 import { MathText } from "@/components/math-text";
 import type { Item, Report } from "@/lib/diagnosis-api";
-import { shownMisconception } from "@/lib/report-tone";
+import { shownMisconceptions } from "@/lib/report-tone";
 import {
-  closingLines,
+  closingPlan,
   closingSecond,
   conceptItems,
-  failureWords,
+  failureText,
   isUnmeasured,
   nextSteps,
   orderedConcepts,
   resultOf,
   resultWords,
+  reviewLabel,
   scopeSentence,
   shortPosition,
   shownSections,
   stageKey,
   verdictText,
+  type ClosingKey,
   type Concept,
   type ReportFailure,
   type ReportFrom,
@@ -42,10 +45,11 @@ const headMood: Record<StageKey, MascotMood> = {
   basic: "pointing",
   notyet: "thinking",
 };
-const endMood: Record<StageKey, MascotMood> = {
+const endMood: Record<ClosingKey, MascotMood> = {
   deep: "pointing",
   basic: "waving",
   notyet: "waving",
+  none: "pointing",
 };
 
 /** Three cells, filled by stage; the empty ones are a 3:1 outline (F14). */
@@ -92,7 +96,11 @@ export function StageHow() {
           <StageCells stage="basic" mini />
           {stageNames.basic}
         </dt>
-        <dd>기본 문제는 해냈고, 심화 문제에서 더 다질 부분이 있어요.</dd>
+        {/* Re-critique F16: 기본 이해 is also 심화 not solved. */}
+        <dd>
+          기본 문제는 해냈어요. 심화 문제에서 다시 볼 부분이 있거나, 심화 문제를
+          풀지 않았어요.
+        </dd>
         <dt>
           <StageCells stage="notyet" mini />
           {stageNames.notYet}
@@ -112,12 +120,46 @@ export function StageHow() {
   );
 }
 
+/**
+ * The info line's end as one group (re-critique F18): "12월 13일 오전
+ * 10:00에 시작 · 완료" moves to a phone's next line as a whole, and its
+ * last words ("시작 · 완료") never break, so "완료" is never alone.
+ */
+function InfoTail({ parts }: { parts: string[] }) {
+  const words = parts.join(" · ").split(" ");
+  const at = words.indexOf("·");
+  // "…에 시작 · 완료": the word before the first "·" to the word after it.
+  const from = at > 0 ? at - 1 : words.length;
+  const to = at > 0 ? at + 2 : words.length;
+  const before = words.slice(0, from).join(" ");
+  const kept = words.slice(from, to).join(" ");
+  const after = words.slice(to).join(" ");
+  return (
+    <span className="rp-when">
+      {before}
+      {before && kept ? " " : ""}
+      {kept && <span className="rp-nowrap">{kept}</span>}
+      {after && ` ${after}`}
+    </span>
+  );
+}
+
 /** "이해도 리포트" and the one line under it; the h1 takes focus (F6). */
 export function ReportName({ info }: { info: string }) {
+  const parts = info.split(" · ");
   return (
     <div className="rp-name">
       <h1 tabIndex={-1}>이해도 리포트</h1>
-      <p>{info}</p>
+      <p>
+        {parts.length > 2 ? (
+          <>
+            {parts.slice(0, 2).join(" · ")} ·{" "}
+            <InfoTail parts={parts.slice(2)} />
+          </>
+        ) : (
+          info
+        )}
+      </p>
     </div>
   );
 }
@@ -231,7 +273,12 @@ function ConceptRow({
                 }}
               >
                 {shortPosition(item)}
-                <ResultMark kind={result} />
+                {/* Re-critique F20: not answered says so in words. */}
+                {result === "none" ? (
+                  <span className="rp-evid-none">안 풂</span>
+                ) : (
+                  <ResultMark kind={result} />
+                )}
               </a>
             );
           })}
@@ -240,9 +287,9 @@ function ConceptRow({
       {concept.misconceptions.length > 0 && (
         <div className="rp-mis">
           <b>이렇게 생각했을 수 있어요</b>
-          {concept.misconceptions.map((text, index) => (
+          {shownMisconceptions(concept.misconceptions).map((text, index) => (
             <p key={index}>
-              <MathText text={shownMisconception(text)} />
+              <MathText text={text} />
             </p>
           ))}
         </div>
@@ -256,13 +303,26 @@ export function ConceptList({
   report,
   items,
   onPick,
+  onResults,
 }: {
   report: Report;
   items: Item[];
   onPick: (id: number) => void;
+  onResults: () => void;
 }) {
   return (
-    <section className="rp-sec" aria-labelledby="rp-c-h">
+    <section className="rp-sec rp-concept-sec" aria-labelledby="rp-c-h">
+      {/* Re-critique F9: past the concepts' question links in one Tab. */}
+      <a
+        className="rp-skip"
+        href="#rp-results"
+        onClick={(event) => {
+          event.preventDefault();
+          onResults();
+        }}
+      >
+        문제별 결과로 건너뛰기
+      </a>
       <h2 className="rp-h" id="rp-c-h">
         개념별 이해
       </h2>
@@ -280,39 +340,86 @@ export function ConceptList({
   );
 }
 
-/** The AI text (F8, F9) and the first way on (F1). */
+/**
+ * The main buttons (F1, re-critique F2): to review the first wrong
+ * question when the stage says to look again, else the next unit.
+ */
+function EndActions({
+  first,
+  onReview,
+  onResults,
+  back,
+}: {
+  first: "review" | "next";
+  onReview: () => void;
+  /** The summary's end: "문제별 결과 보기" second. */
+  onResults?: () => void;
+  /** The page's end: the way back last. */
+  back?: { href: string; label: string };
+}) {
+  return (
+    <div className="rp-actions">
+      {first === "review" ? (
+        <>
+          <Button
+            label={reviewLabel}
+            variant="primary"
+            size="lg"
+            onClick={onReview}
+          />
+          <Button label="다음 단원 고르기" size="lg" href="/" />
+        </>
+      ) : (
+        <>
+          <Button
+            label="다음 단원 고르기"
+            variant="primary"
+            size="lg"
+            href="/"
+          />
+          {onResults && (
+            <Button label="문제별 결과 보기" size="lg" onClick={onResults} />
+          )}
+        </>
+      )}
+      {back && <Button label={back.label} size="lg" href={back.href} />}
+    </div>
+  );
+}
+
+/**
+ * The AI text (F8, F9) and the first way on (F1). Re-critique F5: the
+ * misconceptions are shown in their concepts only, so the AI's paragraphs
+ * about what was missed and what was confused are folded into one
+ * "자세한 설명" (still there, F-08), and only the next steps stay open.
+ */
 export function ReportSide({
   report,
+  wrong,
+  onReview,
   onResults,
 }: {
   report: Report;
+  /** How many questions were wrong (re-critique F2). */
+  wrong: number;
+  onReview: () => void;
   onResults: () => void;
 }) {
   const shown = shownSections(report);
-  const steps = nextSteps(report.text.next_steps);
+  const { notes, steps } = nextSteps(report.text.next_steps);
+  const plan = closingPlan(report.unit_stage, wrong);
   return (
     <div className="rp-side">
-      {shown.notUnderstood && (
-        <section className="rp-sec">
-          <h2 className="rp-h">이해하지 못한 부분</h2>
-          <p>
-            <MathText text={report.text.not_understood} />
-          </p>
-        </section>
-      )}
-      {shown.misconceptions && (
-        <section className="rp-sec">
-          <h2 className="rp-h">헷갈렸을 수 있는 부분</h2>
-          <p>
-            <MathText text={report.text.misconception_explanations} />
-          </p>
-        </section>
-      )}
       {shown.nextSteps && (
         <section className="rp-next" aria-labelledby="rp-next-h">
           <h2 className="rp-h" id="rp-next-h">
             다음 학습 방향
           </h2>
+          {notes.map((note, index) => (
+            <p key={index} className="rp-next-note">
+              <MathText text={note} />
+            </p>
+          ))}
           {steps.length > 1 ? (
             <ol>
               {steps.map((step, index) => (
@@ -324,46 +431,96 @@ export function ReportSide({
               ))}
             </ol>
           ) : (
-            <p>
-              <MathText text={report.text.next_steps} />
-            </p>
+            steps.map((step, index) => (
+              <p key={index}>
+                <MathText text={step} />
+              </p>
+            ))
           )}
         </section>
       )}
-      <div className="rp-actions">
-        <Button label="다음 단원 고르기" variant="primary" size="lg" href="/" />
-        <Button label="문제별 결과 보기" size="lg" onClick={onResults} />
-      </div>
+      {(shown.notUnderstood || shown.misconceptions) && (
+        <details className="rp-more">
+          <summary>
+            자세한 설명
+            <DownIcon />
+          </summary>
+          {shown.notUnderstood && (
+            <section>
+              <h3>이해하지 못한 부분</h3>
+              <p>
+                <MathText text={report.text.not_understood} />
+              </p>
+            </section>
+          )}
+          {shown.misconceptions && (
+            <section>
+              <h3>헷갈렸을 수 있는 부분</h3>
+              <p>
+                <MathText text={report.text.misconception_explanations} />
+              </p>
+            </section>
+          )}
+        </details>
+      )}
+      <EndActions
+        first={plan.first}
+        onReview={onReview}
+        onResults={onResults}
+      />
     </div>
   );
 }
 
-/** The page's end (F1): the mascot, one line, the next thing to do. */
+/** The page's end (F1, re-critique F2, F14): the mascot, one line, the next thing to do. */
 export function ReportClosing({
   stage,
+  wrong,
   from,
+  onReview,
 }: {
   stage: string | null;
+  wrong: number;
   from: ReportFrom;
+  onReview: () => void;
 }) {
-  const key = stageKey(stage) ?? "notyet";
-  const second = closingSecond[from];
+  const plan = closingPlan(stage, wrong);
   return (
     <section className="rp-end" aria-label="리포트 끝">
-      <Mascot mood={endMood[key]} size={104} />
+      <Mascot mood={endMood[plan.key]} size={104} />
       <div className="rp-end-text">
-        <p>{closingLines[key]}</p>
-        <div className="rp-actions">
-          <Button
-            label="다음 단원 고르기"
-            variant="primary"
-            size="lg"
-            href="/"
-          />
-          <Button label={second.label} size="lg" href={second.href} />
-        </div>
+        <p>{plan.line}</p>
+        <EndActions
+          first={plan.first}
+          onReview={onReview}
+          back={closingSecond[from]}
+        />
       </div>
     </section>
+  );
+}
+
+/**
+ * While the report is written (F1): the summary's place is kept, a quiet
+ * outline down to the first screen's bottom, so the results start just
+ * below it. The report then pushes them further down (off screen, no
+ * shift) or, when short, lifts them only into the first screen's last
+ * strip (a shift far under 0.05).
+ */
+export function ReportHold() {
+  const ref = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    const hold = ref.current;
+    if (!hold) return;
+    const top = hold.getBoundingClientRect().top + window.scrollY;
+    hold.style.minHeight = `${Math.max(0, window.innerHeight - top)}px`;
+  }, []);
+  return (
+    <div className="rp-hold" aria-hidden="true" ref={ref}>
+      <i />
+      <i />
+      <i />
+    </div>
   );
 }
 
@@ -374,7 +531,9 @@ export function ReportWaiting({ onResults }: { onResults: () => void }) {
       <Mascot mood="thinking" size={96} />
       <div>
         <h2>리포트를 쓰고 있어요</h2>
-        <p>풀이를 살펴보고 있어요. 잠시만 기다려 주세요.</p>
+        {/* Re-critique F12: DESIGN.md has no measured report time, so no
+            number of seconds is promised. */}
+        <p>풀이를 살펴보고 있어요. 조금 걸릴 수 있어요.</p>
         {/* A 44px link of its own, not a word inside the sentence. */}
         <a
           href="#rp-results"
@@ -395,12 +554,15 @@ export function ReportFailureBox({
   failure,
   action,
   boxRef,
+  retried = false,
 }: {
   failure: ReportFailure;
   action: () => void;
   boxRef?: React.Ref<HTMLDivElement>;
+  /** Re-critique F10: it failed again after "다시 시도". */
+  retried?: boolean;
 }) {
-  const words = failureWords[failure];
+  const words = failureText(failure, retried);
   return (
     <div className="rp-fail" role="alert" tabIndex={-1} ref={boxRef}>
       <h2>
