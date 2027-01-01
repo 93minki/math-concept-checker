@@ -402,13 +402,24 @@ h4:not(.astryx-heading) {
 .report-choice {
   cursor: default;
 }
+/* Result colors inside the sheet (plan #66 F18): fixed, the sheet stays
+   white in dark mode too (DESIGN.md "문제 판은 Astryx 밖"), named once
+   here and checked in both themes by e2e/report.spec.tsx. */
+.problem-sheet {
+  --sheet-correct-edge: #2e7d32;
+  --sheet-correct-fill: #eef7ee;
+  --sheet-correct-text: #1b5e20;
+  --sheet-wrong-edge: #c62828;
+  --sheet-wrong-fill: #fdecec;
+  --sheet-wrong-text: #b71c1c;
+}
 .problem-sheet .report-choice-correct {
-  border: 2px solid #2e7d32;
-  background: #eef7ee;
+  border: 2px solid var(--sheet-correct-edge);
+  background: var(--sheet-correct-fill);
 }
 .problem-sheet .report-choice-wrong {
-  border: 2px solid #c62828;
-  background: #fdecec;
+  border: 2px solid var(--sheet-wrong-edge);
+  background: var(--sheet-wrong-fill);
 }
 .report-choice-label {
   margin-left: auto;
@@ -417,10 +428,10 @@ h4:not(.astryx-heading) {
   font-weight: bold;
 }
 .report-choice-correct .report-choice-label {
-  color: #1b5e20;
+  color: var(--sheet-correct-text);
 }
 .report-choice-wrong .report-choice-label {
-  color: #b71c1c;
+  color: var(--sheet-wrong-text);
 }
 
 /* Follow the pre-hydration document choice inside Astryx's system-mode wrapper. */

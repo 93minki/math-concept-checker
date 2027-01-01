@@ -1,0 +1,838 @@
+/* 리포트 화면 (F-08, F-10, plan #66, mockup experiments/report-mockups/
+   report.html + report.css, user "이대로 구현"). Theme tokens only; the
+   problem sheet keeps its fixed light colors (globals.css). The step bar
+   (.st) and the chips (.sv-chip) are the solve screen's (solve.css). */
+
+.rp {
+  --rp-deep: light-dark(
+    var(--color-data-categorical-green),
+    var(--color-data-shamrock-3)
+  );
+  --rp-basic: light-dark(
+    var(--color-data-orange-4),
+    var(--color-data-orange-3)
+  );
+  --rp-notyet: light-dark(var(--color-data-red-4), var(--color-data-red-3));
+  /* F14: an empty stage cell and a wrong result cell are an outline, 3:1
+     against the page and the card in both themes (e2e/report.spec.tsx). */
+  --rp-empty-edge: light-dark(
+    color-mix(
+      in srgb,
+      var(--color-text-secondary) 80%,
+      var(--color-background-body)
+    ),
+    color-mix(
+      in srgb,
+      var(--color-text-secondary) 64%,
+      var(--color-background-body)
+    )
+  );
+  /* "맞았어요"/"충족" as text: the stage green darkened to 4.5:1. */
+  --rp-ok-text: light-dark(
+    color-mix(in srgb, var(--rp-deep) 62%, var(--color-text-primary)),
+    var(--rp-deep)
+  );
+  display: grid;
+  gap: var(--spacing-8);
+  width: 100%;
+  min-width: 0;
+  word-break: keep-all;
+  overflow-wrap: anywhere;
+  container-type: inline-size;
+}
+
+/* ---------- Verdict head (F2, F7, F16, F3, F13) ---------- */
+.rp-head {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  column-gap: var(--spacing-6);
+  row-gap: var(--spacing-3);
+  align-items: start;
+}
+.rp-head > :not(.mascot) {
+  grid-column: 1;
+  min-width: 0;
+}
+.rp-name {
+  display: grid;
+  gap: 2px;
+}
+.study-page .rp-name h1 {
+  color: var(--color-text-secondary);
+  font-size: 0.9375rem;
+  font-weight: 700;
+  line-height: 1.4;
+}
+.rp-name p {
+  color: var(--color-text-secondary);
+  font-size: 0.875rem;
+  line-height: 1.4;
+}
+.study-page .rp-verdict {
+  color: var(--color-text-primary);
+  font-size: 2rem;
+  font-weight: 800;
+  line-height: 1.25;
+  letter-spacing: -0.02em;
+  text-wrap: balance;
+}
+.rp-head > .mascot {
+  grid-row: 1 / span 6;
+  grid-column: 2;
+  align-self: center;
+}
+.rp-head .mascot img {
+  width: 148px;
+  height: 148px;
+}
+.rp-stage {
+  display: flex;
+  align-items: center;
+  gap: var(--spacing-3);
+  flex-wrap: wrap;
+}
+.rp-stage strong {
+  font-size: 1rem;
+  font-weight: 700;
+}
+.rp-bar {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 4px;
+  width: min(100%, 18rem);
+}
+.rp-bar i,
+.rp-mini i {
+  border-radius: 4px;
+  box-shadow: inset 0 0 0 1.5px var(--rp-empty-edge);
+}
+.rp-bar i {
+  height: 12px;
+}
+.rp-mini {
+  display: inline-grid;
+  grid-template-columns: repeat(3, 10px);
+  gap: 2px;
+}
+.rp-mini i {
+  height: 10px;
+  border-radius: 3px;
+}
+:is(.rp-bar, .rp-mini)[data-stage="deep"] i:nth-child(-n + 3) {
+  background: var(--rp-deep);
+  box-shadow: none;
+}
+:is(.rp-bar, .rp-mini)[data-stage="basic"] i:nth-child(-n + 2) {
+  background: var(--rp-basic);
+  box-shadow: none;
+}
+:is(.rp-bar, .rp-mini)[data-stage="notyet"] i:nth-child(1) {
+  background: var(--rp-notyet);
+  box-shadow: none;
+}
+.rp-scope {
+  max-width: 40rem;
+  color: var(--color-text-primary);
+  font-size: 1.0625rem;
+  line-height: 1.6;
+}
+.rp-scope b {
+  font-weight: 700;
+}
+.rp-note {
+  max-width: 40rem;
+  color: var(--color-text-secondary);
+  font-size: 0.9375rem;
+  line-height: 1.55;
+}
+/* F13: how to read the stages, folded. */
+.rp-how summary {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-height: 44px;
+  color: var(--color-text-accent);
+  font-size: 0.9375rem;
+  font-weight: 600;
+  cursor: pointer;
+  list-style: none;
+}
+.rp-how summary::-webkit-details-marker {
+  display: none;
+}
+.rp-how summary svg {
+  transition: rotate 160ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+.rp-how[open] summary svg {
+  rotate: 180deg;
+}
+.rp-how dl {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: var(--spacing-2) var(--spacing-3);
+  max-width: 40rem;
+  margin-top: var(--spacing-1);
+  font-size: 0.9375rem;
+  line-height: 1.5;
+}
+.rp-how dt {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-weight: 700;
+  white-space: nowrap;
+}
+.rp-how dd {
+  margin: 0;
+  color: var(--color-text-secondary);
+}
+
+/* ---------- Body: concepts | the AI text (two columns when wide) ---------- */
+.rp-body {
+  display: grid;
+  gap: var(--spacing-8);
+  min-width: 0;
+}
+@container (min-width: 56rem) {
+  .rp-body {
+    grid-template-columns: minmax(0, 7fr) minmax(0, 5fr);
+    align-items: start;
+  }
+  .rp-side {
+    position: sticky;
+    top: var(--spacing-6);
+  }
+}
+.study-page .rp .rp-h {
+  color: var(--color-text-primary);
+  font-size: 1.25rem;
+  font-weight: 700;
+  line-height: 1.35;
+}
+.rp-sec {
+  display: grid;
+  gap: var(--spacing-3);
+  min-width: 0;
+}
+
+/* Concepts (F4, F6, F13, F20): one card, one row per concept. */
+.rp-concepts {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-container);
+  background: var(--color-background-card);
+}
+.rp-concept {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: var(--spacing-2) var(--spacing-4);
+  padding: var(--spacing-4);
+}
+.rp-concept + .rp-concept {
+  border-top: 1px solid var(--color-border);
+}
+.study-page .rp-concept h3 {
+  color: var(--color-text-primary);
+  font-size: 1.0625rem;
+  font-weight: 700;
+  line-height: 1.4;
+}
+.rp-cstage {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--color-text-primary);
+  font-size: 0.9375rem;
+  font-weight: 600;
+  white-space: nowrap;
+}
+.rp-concept[data-stage="none"] .rp-cstage {
+  color: var(--color-text-secondary);
+  font-weight: 500;
+  white-space: normal;
+  text-align: end;
+}
+.rp-concept > :is(.rp-evid, .rp-mis, .rp-cnote) {
+  grid-column: 1 / -1;
+}
+.rp-cnote {
+  color: var(--color-text-secondary);
+  font-size: 0.875rem;
+}
+/* The questions behind a concept: 44px links to that question. */
+.rp-evid {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0 var(--spacing-1);
+  margin: -6px 0 -8px;
+  color: var(--color-text-secondary);
+  font-size: 0.875rem;
+}
+.rp-evid > span {
+  margin-inline-end: 2px;
+}
+.rp-evid a {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-height: 44px;
+  padding: 0 8px;
+  border-radius: var(--radius-element);
+  color: var(--color-text-primary);
+  font-weight: 600;
+  text-decoration: underline;
+  text-decoration-color: color-mix(in srgb, currentColor 35%, transparent);
+  text-underline-offset: 3px;
+  white-space: nowrap;
+}
+.rp-evid a:hover {
+  background: var(--color-accent-muted);
+}
+.rp-evid a svg {
+  flex: none;
+}
+.rp-evid a[data-r="ok"] svg {
+  color: var(--rp-ok-text);
+}
+/* Wrong: a quiet mark, red only on the opened question (user decision). */
+.rp-evid a:is([data-r="bad"], [data-r="none"]) svg {
+  color: var(--color-text-secondary);
+}
+/* Misconceptions inside their concept (F8, F10). */
+.rp-mis {
+  display: grid;
+  gap: 4px;
+  padding: var(--spacing-3);
+  border-radius: var(--radius-element);
+  background: color-mix(in srgb, var(--color-text-primary) 4%, transparent);
+}
+.rp-mis b {
+  font-size: 0.875rem;
+  font-weight: 700;
+  color: var(--color-text-primary);
+}
+.rp-mis p {
+  color: var(--color-text-primary);
+  font-size: 0.9375rem;
+  line-height: 1.6;
+}
+
+/* The AI text (F8, F9): diagnosis -> confusions -> next steps. */
+.rp-side {
+  display: grid;
+  gap: var(--spacing-6);
+  min-width: 0;
+}
+.rp-side p {
+  max-width: 40rem;
+  font-size: 1rem;
+  line-height: 1.7;
+}
+.rp-next {
+  display: grid;
+  gap: var(--spacing-3);
+  padding: var(--spacing-5);
+  border-radius: var(--radius-container);
+  background: var(--color-accent-muted);
+}
+.rp-next ol {
+  display: grid;
+  gap: var(--spacing-3);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  counter-reset: step;
+}
+.rp-next li {
+  display: grid;
+  grid-template-columns: 28px minmax(0, 1fr);
+  gap: var(--spacing-3);
+  max-width: 40rem;
+  color: var(--color-text-primary);
+  font-size: 1rem;
+  line-height: 1.65;
+  counter-increment: step;
+}
+.rp-next li::before {
+  content: counter(step);
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  background: var(--color-accent);
+  color: var(--color-on-accent);
+  font-size: 0.875rem;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+}
+.rp-next p,
+.rp-next li {
+  color: var(--color-text-primary);
+}
+.rp-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--spacing-2);
+}
+
+/* ---------- Results (F4, F5, F17, F19) ---------- */
+.rp-results {
+  display: grid;
+  gap: var(--spacing-4);
+  min-width: 0;
+  scroll-margin-top: var(--spacing-4);
+}
+.rp-results-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--spacing-2) var(--spacing-4);
+  flex-wrap: wrap;
+}
+.rp-missed {
+  color: var(--color-text-secondary);
+  font-size: 0.9375rem;
+}
+.rp-missed strong {
+  color: var(--color-text-primary);
+}
+.rp-map {
+  display: grid;
+  gap: var(--spacing-1);
+}
+.rp-row {
+  display: grid;
+  grid-template-columns: 2.75rem minmax(0, 1fr);
+  align-items: center;
+  gap: var(--spacing-2);
+}
+.rp-row > b {
+  color: var(--color-text-secondary);
+  font-size: 0.875rem;
+  font-weight: 700;
+}
+/* Result cells on the solve screen's step bar: right = filled green,
+   wrong = a gray outline with a cross above (user "더 조용한 색으로"),
+   not answered = thin dashed gray. Shape and marks, not color alone. */
+.rp .st {
+  --rp-seg: var(--st-empty);
+}
+.rp .st-meta {
+  display: none;
+}
+.rp li[data-r="ok"] {
+  --rp-seg: var(--rp-deep);
+}
+.rp li[data-r="bad"] {
+  --rp-seg: transparent;
+}
+.rp li:is([data-r="ok"], [data-r="bad"]) .st-seg {
+  height: 8px;
+  border-radius: 3px;
+  background: var(--rp-seg);
+}
+.rp li[data-r="bad"] .st-seg {
+  box-shadow: inset 0 0 0 2px var(--rp-empty-edge);
+}
+.rp li[data-r="none"] .st-seg {
+  height: 4px;
+  background: linear-gradient(90deg, var(--rp-empty-edge) 60%, transparent 0);
+  background-size: 6px 100%;
+}
+.rp li[data-current] .st-seg {
+  height: 14px;
+  border-radius: 4px;
+  outline: 2px solid var(--color-accent);
+  outline-offset: 2px;
+}
+.rp li[data-current][data-r="bad"] {
+  --rp-seg: var(--rp-empty-edge);
+}
+.rp li[data-current][data-r="bad"] .st-seg {
+  box-shadow: none;
+}
+.rp .st-flag[data-k="bad"] {
+  margin-bottom: 1px;
+  color: var(--color-text-secondary);
+}
+.rp li[data-current] .st-flag {
+  display: none;
+}
+.study-page
+  .rp
+  .st[data-mode="direct"]
+  li:not([data-current])
+  button.st-step:hover
+  .st-seg {
+  outline: 2px solid var(--color-accent);
+  outline-offset: 2px;
+  background: var(--rp-seg);
+}
+.rp .st[data-mode="grouped"] .st-steps {
+  margin-inline-end: 0;
+}
+.rp .sv-chip[data-r="ok"] .sv-mark {
+  color: var(--rp-ok-text);
+}
+.study-page .rp .sv-chip[data-r="bad"] {
+  border: 2px solid var(--rp-empty-edge);
+}
+.rp .sv-chip[data-r="bad"] .sv-mark {
+  color: var(--color-text-secondary);
+}
+.study-page .rp .sv-chip[data-r="none"] {
+  border-style: dashed;
+  color: var(--color-text-secondary);
+}
+.rp .sv-chip[aria-current="step"] .sv-mark {
+  color: var(--color-on-accent);
+}
+.study-page .rp button.rp-map-toggle:not([data-astryx-pressable]) {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--spacing-2);
+  width: 100%;
+  min-height: 44px;
+  padding: 0 var(--spacing-3);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-element);
+  background: var(--color-background-card);
+  color: var(--color-text-primary);
+  font-size: 0.9375rem;
+  font-weight: 600;
+}
+.rp-map-toggle svg {
+  transition: rotate 160ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+.rp-map-toggle[aria-expanded="true"] svg {
+  rotate: 180deg;
+}
+.rp-panel {
+  display: grid;
+  gap: var(--spacing-3);
+  padding: var(--spacing-3);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-container);
+  background: var(--color-background-card);
+}
+.rp-panel[hidden] {
+  display: none;
+}
+.rp-panel b {
+  color: var(--color-text-secondary);
+  font-size: 0.8125rem;
+}
+
+/* One question: no outer card (F17); the sheet is the only box. */
+.rp-q {
+  display: grid;
+  gap: var(--spacing-4);
+  min-width: 0;
+  padding-top: var(--spacing-4);
+  border-top: 1px solid var(--color-border);
+}
+.rp-q-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--spacing-2);
+  flex-wrap: wrap;
+}
+.rp-q-title {
+  display: flex;
+  align-items: center;
+  gap: var(--spacing-3);
+  flex-wrap: wrap;
+}
+.study-page .rp-q-title h3 {
+  font-size: 1.25rem;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+.rp-tag {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 0.9375rem;
+  font-weight: 700;
+}
+.rp-tag[data-r="ok"] {
+  color: var(--rp-ok-text);
+}
+.rp-tag[data-r="bad"] {
+  color: var(--rp-notyet);
+}
+.rp-tag[data-r="none"] {
+  color: var(--color-text-secondary);
+}
+.rp-q-body {
+  display: grid;
+  gap: var(--spacing-5);
+  min-width: 0;
+}
+@container (min-width: 56rem) {
+  .rp-q-body {
+    grid-template-columns: minmax(0, 7fr) minmax(0, 5fr);
+    align-items: start;
+    gap: var(--spacing-8);
+  }
+}
+.rp-q .problem-sheet {
+  margin: 0;
+}
+.rp-explain {
+  display: grid;
+  gap: var(--spacing-4);
+  min-width: 0;
+}
+.rp-explain section {
+  display: grid;
+  gap: var(--spacing-1);
+}
+.study-page .rp-explain h4 {
+  color: var(--color-text-secondary);
+  font-size: 0.875rem;
+  font-weight: 700;
+}
+.rp-explain p {
+  font-size: 1rem;
+  line-height: 1.7;
+}
+.rp-els {
+  display: grid;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.rp-els li {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 2px var(--spacing-3);
+  padding: var(--spacing-3) 0;
+  border-top: 1px solid var(--color-border);
+}
+.rp-els li > b {
+  font-size: 0.9375rem;
+  font-weight: 600;
+  line-height: 1.5;
+}
+.rp-els li > span {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 0.875rem;
+  font-weight: 700;
+  white-space: nowrap;
+}
+.rp-els li[data-met="1"] > span {
+  color: var(--rp-ok-text);
+}
+.rp-els li[data-met="0"] > span {
+  color: var(--color-text-primary);
+}
+.rp-els li > p {
+  grid-column: 1 / -1;
+  color: var(--color-text-secondary);
+  font-size: 0.9375rem;
+  line-height: 1.6;
+}
+.rp-q-nav {
+  display: flex;
+  justify-content: space-between;
+  gap: var(--spacing-2);
+}
+.rp-q-nav > :only-child {
+  margin-inline-start: auto;
+}
+
+/* ---------- Closing (F1) ---------- */
+.rp-end {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: center;
+  gap: var(--spacing-3) var(--spacing-5);
+  padding-top: var(--spacing-6);
+  border-top: 1px solid var(--color-border);
+}
+.rp-end .mascot img {
+  width: 104px;
+  height: 104px;
+}
+.rp-end-text {
+  display: grid;
+  gap: var(--spacing-3);
+  min-width: 0;
+}
+.rp-end-text p {
+  color: var(--color-text-primary);
+  font-size: 1.125rem;
+  font-weight: 700;
+  line-height: 1.5;
+}
+
+/* ---------- States (F12, F15, F22, F24): one height, so nothing moves. */
+.rp-wait {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: center;
+  gap: var(--spacing-4);
+  min-height: 148px;
+}
+.rp-wait .mascot img {
+  width: 96px;
+  height: 96px;
+}
+.study-page .rp-wait h2 {
+  font-size: 1.375rem;
+  font-weight: 800;
+  line-height: 1.3;
+}
+.rp-wait p {
+  margin-top: 4px;
+  color: var(--color-text-secondary);
+  font-size: 1rem;
+  line-height: 1.55;
+}
+.rp-wait a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  color: var(--color-text-accent);
+  font-weight: 600;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+/* Its own card, not the app's common tinted [role="alert"] (globals.css). */
+.study-page .rp-fail[role="alert"] {
+  display: grid;
+  gap: var(--spacing-3);
+  min-height: 148px;
+  align-content: start;
+  padding: var(--spacing-4) var(--spacing-5);
+  border: 2px solid var(--rp-notyet);
+  border-radius: var(--radius-container);
+  background: var(--color-background-card);
+  color: var(--color-text-primary);
+}
+.study-page .rp-fail h2 {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 1.25rem;
+  font-weight: 800;
+}
+.rp-fail h2 svg {
+  flex: none;
+  color: var(--rp-notyet);
+}
+.rp-fail p {
+  color: var(--color-text-primary);
+  font-size: 1rem;
+  line-height: 1.55;
+}
+.study-page .rp [tabindex="-1"][tabindex]:focus-visible {
+  outline: none;
+}
+
+/* Buttons keep their own width (the solve screen's full-width rule is for
+   its action row only); phones stack them full width. */
+.rp-actions .astryx-button,
+.rp-q-nav .astryx-button {
+  width: auto;
+  flex: 0 0 auto;
+  padding-inline: var(--spacing-6);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .rp-how summary svg,
+  .rp-map-toggle svg {
+    transition: none;
+  }
+}
+
+/* ---------- Phones ---------- */
+@media (max-width: 599px) {
+  .rp {
+    gap: var(--spacing-6);
+  }
+  .study-page .rp-verdict {
+    font-size: 1.5rem;
+  }
+  .rp-head .mascot img {
+    width: 88px;
+    height: 88px;
+  }
+  .rp-head {
+    column-gap: var(--spacing-3);
+  }
+  .rp-head > .mascot {
+    grid-row: 1 / span 2;
+    align-self: end;
+  }
+  .rp-head > :is(.rp-stage, .rp-scope, .rp-note, .rp-how) {
+    grid-column: 1 / -1;
+  }
+  .rp-scope {
+    font-size: 1rem;
+  }
+  .rp-concept {
+    padding: var(--spacing-3);
+  }
+  .rp-next {
+    padding: var(--spacing-4);
+  }
+  .rp-end {
+    grid-template-columns: 72px minmax(0, 1fr);
+  }
+  .rp-end .mascot img {
+    width: 72px;
+    height: 72px;
+  }
+  .rp-end .rp-actions {
+    grid-column: 1 / -1;
+  }
+  .rp-wait .mascot img {
+    width: 72px;
+    height: 72px;
+  }
+  /* F22: on phones the failure words wrap to about 222px at 320px, so the
+     writing box takes that height too. */
+  .rp-wait,
+  .study-page .rp-fail[role="alert"] {
+    min-height: 14rem;
+  }
+  .rp-actions .astryx-button {
+    flex: 1 1 100%;
+  }
+  .rp-q-nav .astryx-button {
+    flex: 1 1 0;
+  }
+  .rp-bar {
+    width: 10.5rem;
+  }
+}
+
+.rp-map-wrap {
+  display: grid;
+  gap: var(--spacing-3);
+  min-width: 0;
+}
+.rp-panel-row {
+  display: grid;
+  gap: var(--spacing-2);
+}
+.rp-top {
+  display: grid;
+  gap: var(--spacing-2);
+  min-width: 0;
+}
+/* The way back sits 8px above the report's name, as in the mockup (it is
+   the page's own link, outside the report, so it never remounts). */
+.sv > .sv-back:has(+ .rp) {
+  margin-bottom: calc(var(--spacing-2) - var(--spacing-4));
+}

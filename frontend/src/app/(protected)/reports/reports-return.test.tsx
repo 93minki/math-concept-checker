@@ -122,7 +122,7 @@ test("내 신고에서 연 진단은 ← 내 신고로 돌아가고 메뉴도 �
   );
   const back = backLink("내 신고");
   expect(back.getAttribute("href")).toBe("/reports");
-  await screen.findByRole("heading", { level: 1, name: "3. 문자의 사용과 식" });
+  await screen.findByRole("heading", { level: 1, name: "이해도 리포트" });
   expect(queryBackLink("지난 기록")).toBeNull();
   expect(current(/^내 신고/)).toBe("page");
   expect(current(/^지난 기록/)).toBeNull();
@@ -149,7 +149,7 @@ test("새로고침 뒤나 지난 기록에서 열면 원래 규칙이다", async
       <DiagnosisView id="r1" />
     </>,
   );
-  await screen.findByRole("heading", { level: 1, name: "3. 문자의 사용과 식" });
+  await screen.findByRole("heading", { level: 1, name: "이해도 리포트" });
   expect(backLink("지난 기록")).toBeTruthy();
   expect(queryBackLink("내 신고")).toBeNull();
   expect(current(/^지난 기록/)).toBe("page");

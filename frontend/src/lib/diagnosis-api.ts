@@ -44,6 +44,8 @@ export type Report = {
     deep_not_attempted: boolean;
     deep_not_measured: boolean;
     misconceptions: string[];
+    /** The questions this concept was measured by (plan #66 F4). */
+    item_ids: number[];
   }[];
   text: {
     not_understood: string;

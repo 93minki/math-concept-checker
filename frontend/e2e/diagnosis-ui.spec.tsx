@@ -17,6 +17,7 @@ const report: Report = {
       deep_not_attempted: false,
       deep_not_measured: false,
       misconceptions: [],
+      item_ids: [],
     },
     {
       name: "방정식과 항등식의 구별",
@@ -27,6 +28,7 @@ const report: Report = {
       misconceptions: [
         "문자가 들어 있는 등식은 모두 방정식이라고 생각했을 수 있어요.",
       ],
+      item_ids: [],
     },
   ],
   text: {
@@ -47,8 +49,8 @@ const styles = [
   .join("\n");
 
 for (const theme of ["light", "dark"] as const) {
-  // The solve screen has its own spec (e2e/solve.spec.tsx, plan #64).
-  test(`${theme} 리포트는 화면 너비 안에 표시된다`, async ({ page }) => {
+  // The landing's report preview (the report screen: e2e/report.spec.tsx).
+  test(`${theme} 리포트 예시는 화면 너비 안에 표시된다`, async ({ page }) => {
     const markup = renderToStaticMarkup(
       <main className="study-page" data-astryx-theme="concept">
         <VStack gap={6}>

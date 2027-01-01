@@ -31,6 +31,11 @@
 .sv-back svg {
   flex: none;
 }
+/* Report F24 (plan #66): while it loads, the way back keeps its row but
+   says nothing until the page knows where the student came from. */
+.sv-back-pending {
+  min-height: var(--size-element-lg);
+}
 
 /* ---- One column (user decision 2027-01-01, layout B of
    experiments/solve-steps-mockups): the number card is gone, so on wide
