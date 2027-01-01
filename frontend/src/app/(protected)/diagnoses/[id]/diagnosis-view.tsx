@@ -40,11 +40,14 @@ import {
   PassCard,
   QuestionNav,
   QuestionSheet,
+  ReloadScreen,
   SaveAlert,
+  SaveStatus,
   SolveActions,
   StopDialog,
   SubmitDialog,
   hintText,
+  type AfterSend,
   type Chip,
   type LoadFailure,
   type SaveFailure,
@@ -102,6 +105,23 @@ function submitErrorText(error: unknown, limit: number) {
   return "제출하지 못했어요. 답은 그대로 있으니 잠시 뒤 다시 제출해 주세요.";
 }
 const changedText = "다른 창에서 답이 바뀌었어요. 확인하고 다시 제출해 주세요.";
+/** "3번·5번 답이 바뀌었어요. …" (re-critique F7). */
+const changedListText = (positions: number[]) =>
+  positions.length
+    ? `${positions.map((position) => `${position}번`).join("·")} 답이 바뀌었어요. 확인하고 다시 제출해 주세요.`
+    : changedText;
+const timeoutText =
+  "채점이 오래 걸려 기다리기를 멈췄어요. 답은 그대로 있어요. 잠시 뒤 다시 제출해 주세요.";
+/**
+ * How long the grading wait lasts before it stops waiting (re-critique
+ * F4). AI grading takes about 4 seconds (DESIGN.md "채점·2단계·리포트 >
+ * 구현하며 정한 것"); a stage-2 submit also writes the report, so the wait
+ * takes the upper end of 30-45 seconds.
+ */
+export const submitTimeoutMs = 45_000;
+/** Multiple choice saves the last pick after this pause (re-critique F16). */
+const choiceSaveDelayMs = 300;
+const serialize = (input: AnswerInput | undefined) => JSON.stringify(input);
 
 export default function DiagnosisView({ id }: { id: string }) {
   const router = useRouter();
@@ -135,6 +155,16 @@ export default function DiagnosisView({ id }: { id: string }) {
   const [passed, setPassed] = useState(false);
   /** The column's height when stage 1 passed, so nothing moves (F10). */
   const [reserve, setReserve] = useState<number | null>(null);
+  /** Sent, but the diagnosis did not load again (re-critique F3, F4). */
+  const [afterSend, setAfterSend] = useState<AfterSend | null>(null);
+  const [afterSendError, setAfterSendError] = useState(false);
+  const afterSendStage = useRef(1);
+  /** Questions another window changed, marked in the list (F7). */
+  const [changed, setChanged] = useState<ReadonlySet<number>>(new Set());
+  /** The question the half-way line shows on, once (re-critique F18). */
+  const [cheerItem, setCheerItem] = useState<number | null>(null);
+  const cheered = useRef(false);
+  const lastAnswered = useRef<number | null>(null);
   const [listOpen, setListOpen] = useState(false);
   const busy = grading || stopBusy;
   const submitButtonRef = useRef<HTMLButtonElement>(null);
@@ -179,6 +209,8 @@ export default function DiagnosisView({ id }: { id: string }) {
       setDiagnosis(data);
       setStates({});
       setFailures({});
+      setChanged(new Set());
+      lastAnswered.current = null;
       closedRef.current = false;
       setClosed(false);
       writable.current = data.status === "stage1" || data.status === "stage2";
@@ -189,7 +221,14 @@ export default function DiagnosisView({ id }: { id: string }) {
       const asked = wanted
         ? activeItems.findIndex((item) => item.id === wanted)
         : -1;
-      setIndex(asked >= 0 ? asked : first < 0 ? 0 : first);
+      // Re-critique F9: all answered, so it opens where 제출하기 is.
+      setIndex(
+        asked >= 0
+          ? asked
+          : first < 0
+            ? Math.max(activeItems.length - 1, 0)
+            : first,
+      );
     },
     [],
   );
@@ -266,12 +305,20 @@ export default function DiagnosisView({ id }: { id: string }) {
         }),
     [router],
   );
+  // Re-critique F19: the save on leaving needs the token at that moment
+  // and cannot wait, so the token here follows every refresh (never logged
+  // or put in an address).
   useEffect(() => {
-    void createClient()
-      .auth.getSession()
-      .then(({ data }) => {
-        token.current = data.session?.access_token ?? null;
-      });
+    const auth = createClient().auth;
+    void auth.getSession().then(({ data }) => {
+      token.current = data.session?.access_token ?? null;
+    });
+    const {
+      data: { subscription },
+    } = auth.onAuthStateChange((_event, session) => {
+      token.current = session?.access_token ?? null;
+    });
+    return () => subscription.unsubscribe();
   }, []);
   useEffect(() => {
     const timer = window.setTimeout(() => void loadQuota(), 0);
@@ -300,10 +347,24 @@ export default function DiagnosisView({ id }: { id: string }) {
       active = false;
     };
   }, [id, router, applyDiagnosis, loadAttempt]);
+  /**
+   * The stage takes no more answers (F5). Re-critique F8: what did not
+   * save goes back to the last saved answer, so the count and the sheet
+   * show only what the server has.
+   */
   const markClosed = useCallback(() => {
     if (closedRef.current) return;
     closedRef.current = true;
     writable.current = false;
+    Object.values(timers.current).forEach(clearTimeout);
+    const kept = { ...latest.current };
+    for (const [key, value] of Object.entries(saved.current))
+      if (serialize(kept[Number(key)]) !== value)
+        kept[Number(key)] = JSON.parse(value) as AnswerInput;
+    latest.current = kept;
+    setAnswers(kept);
+    setStates({});
+    setFailures({});
     setClosed(true);
   }, []);
   const save = useCallback(
@@ -333,7 +394,6 @@ export default function DiagnosisView({ id }: { id: string }) {
             // F5: a closed stage is told once; retrying cannot help.
             if (isClosedSave(e)) {
               markClosed();
-              setStates((prev) => ({ ...prev, [itemId]: "idle" }));
               return false;
             }
             setStates((prev) => ({ ...prev, [itemId]: "error" }));
@@ -403,16 +463,23 @@ export default function DiagnosisView({ id }: { id: string }) {
   function update(item: Item, input: AnswerInput) {
     latest.current = { ...latest.current, [item.id]: input };
     setAnswers(latest.current);
-    if (item.question_type === "multiple_choice") void save(item.id);
-    else {
-      clearTimeout(timers.current[item.id]);
-      setStates((prev) => ({ ...prev, [item.id]: "idle" }));
-      timers.current[item.id] = setTimeout(() => void save(item.id), 1000);
-    }
+    // Re-critique F16: arrow keys move the pick on every press, so a pick
+    // is saved (and "저장됨" read out) once it rests for a moment. Leaving
+    // or moving on saves at once.
+    clearTimeout(timers.current[item.id]);
+    setStates((prev) => ({ ...prev, [item.id]: "idle" }));
+    timers.current[item.id] = setTimeout(
+      () => void save(item.id),
+      item.question_type === "multiple_choice" ? choiceSaveDelayMs : 1000,
+    );
   }
   function show(next: number) {
     focusQuestion.current = true;
     setPageError("");
+    setCheerItem(null);
+    const shown = stageItems[next]?.id;
+    if (shown !== undefined && changed.has(shown))
+      setChanged((prev) => new Set([...prev].filter((key) => key !== shown)));
     setIndex(next);
   }
   async function move(next: number) {
@@ -440,14 +507,75 @@ export default function DiagnosisView({ id }: { id: string }) {
     setSubmitError("");
     queueMicrotask(() => submitButtonRef.current?.focus());
   }
+  /** Shows the diagnosis after a submit or stop went through. */
+  function enterUpdated(
+    updated: Diagnosis,
+    fromStage: number,
+    height: number | null,
+  ) {
+    if (fromStage === 1 && updated.status === "stage2") {
+      setReserve(height);
+      setPassed(true);
+      focusQuestion.current = true;
+    }
+    applyDiagnosis(updated);
+    if (fromStage === 1) void loadQuota();
+  }
+  /**
+   * Re-critique F3: the request went through, so a failed reload is not a
+   * failed submit; it says so and offers 다시 불러오기.
+   */
+  async function showAfterSend(kind: AfterSend, fromStage: number) {
+    writable.current = false;
+    const height = mainRef.current?.offsetHeight ?? null;
+    try {
+      enterUpdated(await getDiagnosis(id), fromStage, height);
+    } catch (e) {
+      if (authRedirect(e, router.push)) return;
+      afterSendStage.current = fromStage;
+      setAfterSendError(false);
+      setAfterSend(kind);
+    }
+  }
+  /**
+   * Re-critique F4: the wait stopped, but the server may have taken the
+   * submit. Reads the diagnosis: still open means not submitted (answers
+   * kept, back to the dialog); otherwise it went through.
+   */
+  async function checkAfterTimeout(fromStage: number): Promise<string> {
+    const height = mainRef.current?.offsetHeight ?? null;
+    try {
+      const updated = await getDiagnosis(id);
+      const open =
+        updated.status === `stage${fromStage}` &&
+        (fromStage === 2 || updated.stage1_submitted_at === null);
+      if (open) return timeoutText;
+      writable.current = false;
+      enterUpdated(updated, fromStage, height);
+    } catch (e) {
+      if (authRedirect(e, router.push)) return "";
+      writable.current = false;
+      afterSendStage.current = fromStage;
+      setAfterSendError(false);
+      setAfterSend("unknown");
+    }
+    return "";
+  }
   async function submit() {
     if (!diagnosis) return;
     const current = stageItems[index];
+    const fromStage = stage;
     setConfirm(false);
     setGrading(true);
     setSubmitError("");
     setPageError("");
     let failed = "";
+    const controller = new AbortController();
+    let timedOut = false;
+    const timer = window.setTimeout(() => {
+      timedOut = true;
+      controller.abort();
+    }, submitTimeoutMs);
     try {
       const results = await Promise.all(
         stageItems.map((item) => save(item.id)),
@@ -458,20 +586,20 @@ export default function DiagnosisView({ id }: { id: string }) {
           "답을 저장하지 못해 제출하지 않았어요. 연결을 확인하고 다시 제출해 주세요.";
         return;
       }
-      const result = await submitStage(id, stage);
-      const height = mainRef.current?.offsetHeight ?? null;
-      const updated = await getDiagnosis(id);
-      if (result.status === "stage2" && updated.status === "stage2") {
-        setReserve(height);
-        setPassed(true);
-        focusQuestion.current = true;
+      try {
+        await submitStage(id, fromStage === 2 ? 2 : 1, controller.signal);
+      } catch (e) {
+        if (!timedOut) throw e;
+        failed = await checkAfterTimeout(fromStage);
+        return;
       }
-      applyDiagnosis(updated);
-      if (stage === 1) void loadQuota();
+      window.clearTimeout(timer);
+      await showAfterSend("submitted", fromStage);
     } catch (e) {
       if (authRedirect(e, router.push)) return;
       const code = codeOf(e);
       if (isDailyLimit(e)) {
+        // Re-critique F5: the dialog turns into "오늘은 제출할 수 없어요".
         const info = e.detail as { limit?: number };
         const limit = info.limit ?? quota?.limit ?? 3;
         setQuota({
@@ -481,12 +609,22 @@ export default function DiagnosisView({ id }: { id: string }) {
           unlimited: false,
           resets_at: null,
         });
-        failed = submitErrorText(e, limit);
+        setConfirm(true);
       } else if (code === "answers_changed") {
-        // F4: the changed answers come in where the student is.
+        // F4: the changed answers come in where the student is; F7: which
+        // ones, in the words and on the list.
+        const before = latest.current;
         try {
-          applyDiagnosis(await getDiagnosis(id), current?.id);
-          setPageError(changedText);
+          const updated = await getDiagnosis(id);
+          applyDiagnosis(updated, current?.id);
+          const moved = updated.items.filter(
+            (value) =>
+              value.stage === fromStage &&
+              serialize(before[value.id]) !== serialize(initialAnswer(value)),
+          );
+          setChanged(new Set(moved.map((value) => value.id)));
+          if (moved.length) setListOpen(true);
+          setPageError(changedListText(moved.map((value) => value.position)));
         } catch (reloadError) {
           if (!authRedirect(reloadError, router.push))
             failed =
@@ -496,6 +634,7 @@ export default function DiagnosisView({ id }: { id: string }) {
         markClosed();
       else failed = submitErrorText(e, quota?.limit ?? 3);
     } finally {
+      window.clearTimeout(timer);
       setGrading(false);
       if (failed) {
         setSubmitError(failed);
@@ -521,9 +660,8 @@ export default function DiagnosisView({ id }: { id: string }) {
         return;
       }
       await stopStage2(id);
-      const updated = await getDiagnosis(id);
       setStopConfirm(false);
-      applyDiagnosis(updated);
+      await showAfterSend("stopped", 2);
     } catch (e) {
       if (authRedirect(e, router.push)) return;
       const code = codeOf(e);
@@ -538,6 +676,18 @@ export default function DiagnosisView({ id }: { id: string }) {
         );
     } finally {
       setStopBusy(false);
+    }
+  }
+  async function reloadAfterSend() {
+    setReloading(true);
+    try {
+      const updated = await getDiagnosis(id);
+      setAfterSend(null);
+      enterUpdated(updated, afterSendStage.current, null);
+    } catch (e) {
+      if (!authRedirect(e, router.push)) setAfterSendError(true);
+    } finally {
+      setReloading(false);
     }
   }
   async function reload() {
@@ -574,13 +724,43 @@ export default function DiagnosisView({ id }: { id: string }) {
         : answered(answers[value.id])
           ? "answered"
           : "empty",
+    changed: changed.has(value.id),
   }));
   const answeredCount = chips.filter(
     (chip) => chip.state === "answered",
   ).length;
   const quotaZero =
     stage === 1 && !!quota && !quota.unlimited && quota.remaining === 0;
-  const solving = !!diagnosis && !readonly && !loadFailure;
+  const solving = !!diagnosis && !readonly && !loadFailure && !afterSend;
+  // Re-critique F18: past half of the stage, once, on the question where
+  // it happened (not when the page opens already past half).
+  const total = stageItems.length;
+  const cheerCandidate = item?.id ?? null;
+  useEffect(() => {
+    const before = lastAnswered.current;
+    lastAnswered.current = answeredCount;
+    if (
+      before === null ||
+      cheered.current ||
+      cheerCandidate === null ||
+      total < 2
+    )
+      return;
+    if (
+      before * 2 <= total &&
+      answeredCount * 2 > total &&
+      answeredCount < total
+    ) {
+      cheered.current = true;
+      setCheerItem(cheerCandidate);
+    }
+  }, [answeredCount, total, cheerCandidate]);
+  // Re-critique F22: on phones the loading screen keeps the solve
+  // screen's top room, so nothing moves when the questions come.
+  const tight =
+    solving ||
+    !!afterSend ||
+    (!diagnosis && !loadFailure && !past && !fromReports);
   const back = fromReports ? (
     <BackLink
       href="/reports"
@@ -610,8 +790,23 @@ export default function DiagnosisView({ id }: { id: string }) {
       messages={messages}
       overrides={overrides}
     >
-      <div className={solving ? "sv sv-solving" : "sv"} ref={rootRef}>
-        {back}
+      <div
+        className={`sv${solving ? " sv-solving" : ""}${tight ? " sv-tight" : ""}`}
+        ref={rootRef}
+      >
+        {solving ? (
+          <SolveContext unit={diagnosis.unit.name}>{back}</SolveContext>
+        ) : (
+          back
+        )}
+        {afterSend && (
+          <ReloadScreen
+            kind={afterSend}
+            busy={reloading}
+            error={afterSendError}
+            onReload={() => void reloadAfterSend()}
+          />
+        )}
         {loadFailure && (
           <LoadFailureScreen failure={loadFailure} onRetry={retryLoad} />
         )}
@@ -667,29 +862,21 @@ export default function DiagnosisView({ id }: { id: string }) {
                   style={passed && reserve ? { minHeight: reserve } : undefined}
                 >
                   {passed ? (
-                    <>
-                      <header className="sv-head">
-                        <SolveContext
-                          unit={diagnosis.unit.name}
-                          label="1단계 제출 완료"
-                        />
-                      </header>
-                      <PassCard
-                        count={stageItems.length}
-                        onStart={() => startStage2(0)}
-                      />
-                    </>
+                    <PassCard
+                      count={stageItems.length}
+                      onStart={() => startStage2(0)}
+                    />
                   ) : (
                     item &&
                     answer && (
                       <>
                         <SolveHeader
-                          unit={diagnosis.unit.name}
                           stage={stage}
                           position={item.position}
                           total={stageItems.length}
                           answered={answeredCount}
                           quotaZero={quotaZero}
+                          status={<SaveStatus state={states[item.id]} />}
                           action={
                             <ReportButton
                               reported={
@@ -713,7 +900,6 @@ export default function DiagnosisView({ id }: { id: string }) {
                           item={item}
                           answer={answer}
                           disabled={busy || closed}
-                          saveState={states[item.id]}
                           onChoose={(choice) =>
                             update(item, { selected_choice: choice })
                           }
@@ -745,6 +931,7 @@ export default function DiagnosisView({ id }: { id: string }) {
                               hint={
                                 currentAnswered ? null : hintText(item, isLast)
                               }
+                              cheer={cheerItem === item.id}
                               above={
                                 pageError && (
                                   <InlineError

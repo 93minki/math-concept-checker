@@ -49,7 +49,12 @@ vi.mock("next/navigation", () => {
 });
 vi.mock("@/lib/supabase/client", () => ({
   createClient: () => ({
-    auth: { getSession: async () => ({ data: { session: null } }) },
+    auth: {
+      getSession: async () => ({ data: { session: null } }),
+      onAuthStateChange: () => ({
+        data: { subscription: { unsubscribe: () => {} } },
+      }),
+    },
   }),
 }));
 vi.mock("@/lib/diagnosis-api", async (importOriginal) => ({

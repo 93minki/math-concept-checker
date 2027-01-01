@@ -1,5 +1,7 @@
 import { expect, test, type Page } from "@playwright/test";
 import { renderToStaticMarkup } from "react-dom/server";
+import { BackLink } from "../src/app/(protected)/diagnoses/[id]/solve-parts";
+import StatusScreen from "../src/components/status-screen";
 import {
   measureIndicatorContrast,
   measureTextContrast,
@@ -9,6 +11,7 @@ import {
   dialogScenes,
   fraction,
   passScene,
+  realLength,
   showSolve,
   solveScene,
   solveScenes,
@@ -114,7 +117,7 @@ for (const theme of ["light", "dark"] as const) {
               }),
           );
         // The grading wait has no control on purpose (F2).
-        if (entry.name !== "grading")
+        if (!entry.name.startsWith("grading"))
           expect(hits.length, label).toBeGreaterThan(0);
         for (const hit of hits) {
           expect(hit.height, `${label} ${hit.name}`).toBeGreaterThanOrEqual(44);
@@ -215,23 +218,46 @@ for (const theme of ["light", "dark"] as const) {
     test.skip(info.project.name !== "mobile", "폰 너비 전용");
     for (const width of [360, 320]) {
       // The mockup's measurement: 800px tall (measure.json first screen).
-      await page.setViewportSize({ width, height: 800 });
+      // Re-critique F1: also the two real-length bank questions, with the
+      // choice and the save state on it (which must not move the row).
+      for (const name of ["base", "real-a", "real-b", "real-b-chosen"]) {
+        const label = `${name}@${width}`;
+        await page.setViewportSize({ width, height: 800 });
+        await showSolve(
+          page,
+          name === "real-b-chosen"
+            ? solveScene({
+                item: realLength[1],
+                answer: choose(5),
+                answered: [1],
+                save: "saved",
+              })
+            : scene(name),
+          theme,
+        );
+        const first = await page.evaluate(() => {
+          const bar = document
+            .querySelector(".phone-tabbar")!
+            .getBoundingClientRect().top;
+          const fully = (node: Element) => {
+            const box = node.getBoundingClientRect();
+            return box.top >= 0 && box.bottom <= bar;
+          };
+          return {
+            bar,
+            choices: [...document.querySelectorAll("label.choice")].filter(
+              fully,
+            ).length,
+            actions: fully(document.querySelector(".sv-actions")!),
+          };
+        });
+        expect(first, label).toEqual({
+          bar: 735,
+          choices: 5,
+          actions: true,
+        });
+      }
       await showSolve(page, scene("base"), theme);
-      const first = await page.evaluate(() => {
-        const bar = document
-          .querySelector(".phone-tabbar")!
-          .getBoundingClientRect().top;
-        const fully = (node: Element) => {
-          const box = node.getBoundingClientRect();
-          return box.top >= 0 && box.bottom <= bar;
-        };
-        return {
-          choices: [...document.querySelectorAll("label.choice")].filter(fully)
-            .length,
-          actions: fully(document.querySelector(".sv-actions")!),
-        };
-      });
-      expect(first, `${width}`).toEqual({ choices: 5, actions: true });
       // F17: the head scrolls away with the page.
       expect(
         await page
@@ -392,6 +418,132 @@ for (const theme of ["light", "dark"] as const) {
       }
   });
 }
+
+for (const theme of ["light", "dark"] as const)
+  test(`${theme} 답 안 한 번호 칸 테두리는 카드 바탕과 3:1 이상이다 (재크리틱 F21)`, async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 1280, height: 800 });
+    await showSolve(page, scene("base"), theme);
+    const ratios = await page
+      .locator('.sv-chip[data-state="empty"]:not([aria-current]), .sv-key')
+      .evaluateAll((nodes) => {
+        const context = document.createElement("canvas").getContext("2d")!;
+        const paint = (color: string) => {
+          context.fillStyle = color;
+          context.fillRect(0, 0, 1, 1);
+        };
+        const pixel = () =>
+          Array.from(context.getImageData(0, 0, 1, 1).data).slice(0, 3);
+        const lum = (rgb: number[]) => {
+          const [r, g, b] = rgb.map((value) => {
+            const n = value / 255;
+            return n <= 0.04045 ? n / 12.92 : ((n + 0.055) / 1.055) ** 2.4;
+          });
+          return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+        };
+        return nodes
+          .filter((node) => !node.hasAttribute("data-k"))
+          .map((node) => {
+            const layers: string[] = [];
+            for (let at: Element | null = node; at; at = at.parentElement)
+              layers.push(getComputedStyle(at).backgroundColor);
+            paint("white");
+            layers.reverse().forEach(paint);
+            const back = pixel();
+            paint(getComputedStyle(node).borderTopColor);
+            const edge = pixel();
+            const [a, b] = [lum(back), lum(edge)];
+            return (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05);
+          });
+      });
+    expect(ratios.length).toBeGreaterThan(5);
+    for (const ratio of ratios) expect(ratio).toBeGreaterThanOrEqual(3);
+  });
+
+test("폰에서 불러오는 화면과 문제 화면의 위 여백이 같아 문제가 뜰 때 움직이지 않는다 (재크리틱 F22)", async ({
+  page,
+}, info) => {
+  test.skip(info.project.name !== "mobile", "폰 너비 전용");
+  for (const width of [360, 320]) {
+    await page.setViewportSize({ width, height: 800 });
+    // What diagnosis-view.tsx shows while loading: the back link and the
+    // waiting screen, in the same tight root.
+    await showSolve(
+      page,
+      <div className="sv sv-tight">
+        <BackLink href="/" label="단원 선택으로" />
+        <StatusScreen mood="waiting" title="진단을 불러오고 있어요." live />
+      </div>,
+      "light",
+    );
+    // React keeps the root element and swaps what is inside it.
+    const shift = await page.evaluate(
+      async (next) => {
+        let total = 0;
+        new PerformanceObserver((list) => {
+          for (const entry of list.getEntries())
+            total += (entry as unknown as { value: number }).value;
+        }).observe({ type: "layout-shift" });
+        const frame = () =>
+          new Promise((done) =>
+            requestAnimationFrame(() => requestAnimationFrame(done)),
+          );
+        await frame();
+        const root = document.querySelector<HTMLElement>("main > .sv")!;
+        const backTop = () =>
+          root.querySelector(".sv-back")!.getBoundingClientRect().top;
+        const before = backTop();
+        const parsed = new DOMParser()
+          .parseFromString(next, "text/html")
+          .querySelector(".sv")!;
+        root.className = parsed.className;
+        root.innerHTML = parsed.innerHTML;
+        await frame();
+        await frame();
+        return { total, moved: backTop() - before };
+      },
+      renderToStaticMarkup(scene("real-a")),
+    );
+    expect(shift.moved, `${width}`).toBe(0);
+    expect(shift.total, `${width}`).toBeLessThan(0.005);
+  }
+});
+
+test("1280×800에서 긴 문제도 세로로 스크롤하지 않는다 (재크리틱 F23)", async ({
+  page,
+}, info) => {
+  test.skip(info.project.name !== "desktop", "데스크톱 전용");
+  await page.setViewportSize({ width: 1280, height: 800 });
+  for (const name of ["real-a", "real-b"]) {
+    await showSolve(page, scene(name), "light");
+    expect(
+      await page.evaluate(
+        () => document.documentElement.scrollHeight - window.innerHeight,
+      ),
+      name,
+    ).toBeLessThanOrEqual(0);
+  }
+});
+
+test("폰 번호 목록 버튼의 개수는 한 줄이다 (재크리틱 F13)", async ({
+  page,
+}, info) => {
+  test.skip(info.project.name !== "mobile", "폰 너비 전용");
+  for (const width of [360, 320]) {
+    await page.setViewportSize({ width, height: 800 });
+    await showSolve(page, scene("base"), "light");
+    const count = page.locator(".sv-disclose .sv-nav-count");
+    const box = (await count.boundingBox())!;
+    const line = await count.evaluate(
+      (node) => parseFloat(getComputedStyle(node).lineHeight) || 21,
+    );
+    expect(box.height, `${width}`).toBeLessThan(line * 1.5);
+    expect(
+      await count.evaluate((node) => getComputedStyle(node).whiteSpace),
+    ).toBe("nowrap");
+  }
+});
 
 // Real bank items with fractions (dev run 2027-01-01): a \dfrac in the body
 // or a choice is never cut top or bottom, and choosing an answer does not

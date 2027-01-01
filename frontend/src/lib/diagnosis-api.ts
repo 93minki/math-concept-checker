@@ -200,10 +200,10 @@ export const saveAnswer = (
     `/diagnoses/${encodeURIComponent(id)}/items/${itemId}/answer`,
     { method: "PUT", body: JSON.stringify(answer), keepalive },
   );
-export const submitStage = (id: string, stage: 1 | 2) =>
+export const submitStage = (id: string, stage: 1 | 2, signal?: AbortSignal) =>
   request<{ status: "stage2" | "completed"; report_ready: boolean }>(
     `/diagnoses/${encodeURIComponent(id)}/stages/${stage}/submit`,
-    { method: "POST" },
+    { method: "POST", signal },
   );
 export const getReport = (id: string) =>
   request<Report>(`/diagnoses/${encodeURIComponent(id)}/report`);

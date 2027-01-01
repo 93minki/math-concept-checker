@@ -1195,6 +1195,33 @@ h4:not(.astryx-heading) {
   gap: var(--spacing-2);
   margin-inline-start: auto;
 }
+/* Solve re-critique F20: the same buttons as the other confirm dialogs
+   (solve.css .sv-dialog-buttons) — at least 7.5rem side by side, and on
+   phones one row of two equal halves. F10: an off main button reads as
+   off, not a faded purple. F13: the title breaks between words. */
+.report-buttons .astryx-button {
+  min-width: 7.5rem;
+}
+@media (max-width: 599px) {
+  .report-buttons {
+    flex: 1 0 100%;
+  }
+  .report-buttons .astryx-button {
+    flex: 1;
+    min-width: 0;
+  }
+}
+.report-dialog .astryx-button[aria-disabled="true"][data-variant="primary"] {
+  opacity: 1;
+  background: var(--color-background-muted);
+  color: var(--color-text-secondary);
+  box-shadow: none;
+  border: 1px dashed var(--color-border-emphasized);
+}
+.report-dialog .astryx-dialog-header :is(h1, h2, h3) {
+  word-break: keep-all;
+  text-wrap: balance;
+}
 /* Neutral notice (already reported, F8) and the sent screen (F9). */
 .report-note {
   display: grid;

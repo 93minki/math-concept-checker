@@ -4,7 +4,6 @@ import { positionLabel } from "@/lib/report-format";
 import { PauseIcon } from "./solve-icons";
 
 export type HeaderProps = {
-  unit: string;
   stage: number;
   /** The question's number in its stage ("기본 문제 3번", plan #60 F12). */
   position: number;
@@ -12,6 +11,8 @@ export type HeaderProps = {
   /** Questions answered in this stage: the bar's value (plan #64 F7). */
   answered: number;
   action?: ReactNode;
+  /** The answer's save state, beside the answered count (re-critique F1). */
+  status?: ReactNode;
   /** Stage 1 with no 개념 체크 left today (F24). */
   quotaZero?: boolean;
   titleRef?: Ref<HTMLHeadingElement>;
@@ -20,37 +21,48 @@ export type HeaderProps = {
 export const answeredText = (total: number, answered: number) =>
   `${total}문제 중 ${answered}개 답함`;
 
-/** The small context line: "부등식과 연립방정식 · 1단계" (plan #64). */
-export function SolveContext({ unit, label }: { unit: string; label: string }) {
+/**
+ * The way back and the unit name (the page's h1). Phones put them on one
+ * row so the first screen keeps the choices and 이전·다음 above the tab
+ * bar (re-critique F1); the question heading says the stage (F6).
+ */
+export function SolveContext({
+  unit,
+  children,
+}: {
+  unit: string;
+  /** The back link. */
+  children?: ReactNode;
+}) {
   return (
-    <div className="sv-context">
-      <h1 tabIndex={-1}>{unit}</h1>
-      <span aria-hidden="true">·</span>
-      <span>{label}</span>
+    <div className="sv-top">
+      {children}
+      <h1 className="sv-unit" tabIndex={-1}>
+        {unit}
+      </h1>
     </div>
   );
 }
 
 /**
  * 풀이 머리 (plan #64, mockup experiments/solve-mockups/solve.html): no
- * card; the unit is a small context line, the question number leads as
- * the h2, the report button sits on its row, and the bar counts answered
- * questions. Not sticky on phones (F17).
+ * card; the question number leads as the h2, the report button sits on its
+ * row, and the bar counts answered questions with the save state beside
+ * it. Not sticky on phones (F17).
  */
 export default function SolveHeader({
-  unit,
   stage,
   position,
   total,
   answered,
   action,
+  status,
   quotaZero = false,
   titleRef,
 }: HeaderProps) {
   const progress = answeredText(total, answered);
   return (
     <header className="sv-head">
-      <SolveContext unit={unit} label={`${stage}단계`} />
       <div className="sv-title-row">
         {/* " / 16" is for eyes; the bar says the count to screen readers. */}
         <h2 tabIndex={-1} id="sv-question-title" ref={titleRef}>
@@ -73,6 +85,7 @@ export default function SolveHeader({
         <p className="sv-progress-text" aria-hidden="true">
           {total}문제 중 <strong>{answered}</strong>개 답함
         </p>
+        {status}
       </div>
       {quotaZero && (
         <p className="sv-quota">

@@ -15,7 +15,9 @@ import {
   PassCard,
   QuestionNav,
   QuestionSheet,
+  ReloadScreen,
   SaveAlert,
+  SaveStatus,
   SolveActions,
   StopDialog,
   SubmitDialog,
@@ -35,7 +37,7 @@ import type { AnswerInput, Item, Quota } from "../src/lib/diagnosis-api";
 // Static renders of the 풀이 화면 (the logged-in page needs Supabase) in
 // the scenes of the chosen mockup (experiments/solve-mockups/solve.html,
 // plan #64), laid out as diagnosis-view.tsx lays them out. Made-up
-// questions: bank questions stay out of the repository (DESIGN.md).
+// questions, except the two real-length ones below (re-critique F1).
 export const solveStyles = [
   "node_modules/@astryxdesign/core/src/reset.css",
   "node_modules/@astryxdesign/core/dist/astryx.css",
@@ -83,6 +85,46 @@ export const fraction = (id: number, position: number): Item => ({
   ],
   answer: null,
 });
+/**
+ * Two questions as long as real bank items (re-critique F1): the phone first
+ * screen must keep 이전·다음 above the tab bar with these. The text is
+ * invented with the same length and shape — bank text stays out of the
+ * repo (DESIGN.md "문제 원문을 저장소에 넣지 않는다").
+ */
+export const realLength: Item[] = [
+  {
+    id: 41,
+    stage: 1,
+    position: 1,
+    question_type: "multiple_choice",
+    body: "어느 가게의 빵 값은 $5$천 원을 넘었다. 빵 값을 $p$천 원이라고 할 때, 이 관계를 바르게 나타낸 것은?",
+    figure: null,
+    choices: [
+      choice(1, "$p<5$"),
+      choice(2, "$p\\ge 5$"),
+      choice(3, "$5<p$"),
+      choice(4, "$5\\ge p$"),
+      choice(5, "$p=5$"),
+    ],
+    answer: null,
+  },
+  {
+    id: 42,
+    stage: 1,
+    position: 1,
+    question_type: "multiple_choice",
+    body: "첫째 주에 도서관에서 빌린 책은 $b$권입니다. 둘째 주에는 첫째 주보다 8권 더 많은 책을 빌렸습니다. 둘째 주에 도서관에서 빌린 책의 수를 식으로 나타낸 것은?",
+    figure: null,
+    choices: [
+      choice(1, "$8-b$"),
+      choice(2, "$b+8$"),
+      choice(3, "$8b$"),
+      choice(4, "$b-8$"),
+      choice(5, "$\\dfrac{b}{8}$"),
+    ],
+    answer: null,
+  },
+];
 const written = (id: number, position: number): Item => ({
   id,
   stage: 1,
@@ -153,6 +195,8 @@ type Solve = {
   remaining?: number;
   closed?: boolean;
   pageError?: string;
+  changed?: number[];
+  cheer?: boolean;
 };
 /** One question on the page, as diagnosis-view.tsx renders it. */
 export function solveScene({
@@ -167,33 +211,35 @@ export function solveScene({
   remaining = 2,
   closed = false,
   pageError,
+  changed = [],
+  cheer = false,
 }: Solve) {
   const last = item.position === total;
   const has = (value: AnswerInput) =>
     "selected_choice" in value
       ? value.selected_choice > 0
       : value.written_text.trim().length > 0;
-  const chips = chipsOf(total, answered, errors);
+  const chips = chipsOf(total, answered, errors).map((chip) => ({
+    ...chip,
+    changed: changed.includes(chip.position),
+  }));
   return (
-    <div className="sv sv-solving">
-      <BackLink href="/" label="단원 선택으로" />
+    <div className="sv sv-solving sv-tight">
+      <SolveContext unit={unit}>
+        <BackLink href="/" label="단원 선택으로" />
+      </SolveContext>
       <div className="sv-cols">
         <section className="sv-main" aria-labelledby="sv-question-title">
           <SolveHeader
-            unit={unit}
             stage={stage}
             position={item.position}
             total={total}
             answered={chips.filter((chip) => chip.state === "answered").length}
             quotaZero={stage === 1 && remaining === 0}
+            status={<SaveStatus state={save} />}
             action={<ReportButton reported={false} onClick={() => {}} />}
           />
-          <QuestionSheet
-            item={item}
-            answer={answer}
-            disabled={closed}
-            saveState={save}
-          />
+          <QuestionSheet item={item} answer={answer} disabled={closed} />
           {closed ? (
             <ClosedAlert />
           ) : (
@@ -206,6 +252,7 @@ export function solveScene({
                 isLast={last}
                 canGo={has(answer)}
                 hint={has(answer) ? null : hintText(item, last)}
+                cheer={cheer}
                 above={pageError && <InlineError text={pageError} />}
                 onStop={stage === 2 ? () => {} : undefined}
               />
@@ -227,17 +274,16 @@ export function solveScene({
 /** Stage 1 passed: the card in the column the last question filled. */
 export function passScene(minHeight?: number) {
   return (
-    <div className="sv sv-solving">
-      <BackLink href="/" label="단원 선택으로" />
+    <div className="sv sv-solving sv-tight">
+      <SolveContext unit={unit}>
+        <BackLink href="/" label="단원 선택으로" />
+      </SolveContext>
       <div className="sv-cols">
         <section
           className="sv-main sv-main-pass"
           aria-labelledby="sv-question-title"
           style={minHeight ? { minHeight } : undefined}
         >
-          <header className="sv-head">
-            <SolveContext unit={unit} label="1단계 제출 완료" />
-          </header>
           <PassCard count={4} />
         </section>
         <QuestionNav
@@ -350,8 +396,28 @@ export const solveScenes: { name: string; markup: ReactNode }[] = [
       answer: { written_text: writtenText },
       answered: everything,
       save: "saved",
-      pageError: "다른 창에서 답이 바뀌었어요. 확인하고 다시 제출해 주세요.",
+      open: true,
+      changed: [3, 7],
+      pageError: "3번·7번 답이 바뀌었어요. 확인하고 다시 제출해 주세요.",
     }),
+  },
+  {
+    name: "cheer",
+    markup: solveScene({
+      item: multiple(9, 9),
+      answer: choose(1),
+      answered: everything.slice(0, 9),
+      save: "saved",
+      cheer: true,
+    }),
+  },
+  {
+    name: "real-a",
+    markup: solveScene({ item: realLength[0], answer: choose(0) }),
+  },
+  {
+    name: "real-b",
+    markup: solveScene({ item: realLength[1], answer: choose(0) }),
   },
   {
     name: "stage2",
@@ -389,6 +455,24 @@ export const solveScenes: { name: string; markup: ReactNode }[] = [
       <div className="sv">
         <BackLink href="/" label="단원 선택으로" />
         <LoadFailureScreen failure="missing" />
+      </div>
+    ),
+  },
+  {
+    name: "reload-submitted",
+    markup: (
+      <div className="sv">
+        <BackLink href="/" label="단원 선택으로" />
+        <ReloadScreen kind="submitted" />
+      </div>
+    ),
+  },
+  {
+    name: "reload-unknown",
+    markup: (
+      <div className="sv">
+        <BackLink href="/" label="단원 선택으로" />
+        <ReloadScreen kind="unknown" error />
       </div>
     ),
   },
@@ -438,7 +522,7 @@ export const dialogScenes: { name: string; markup: ReactNode }[] = [
     ),
   },
   {
-    name: "err-limit",
+    name: "no-quota",
     markup: (
       <SubmitDialog
         isOpen
@@ -446,7 +530,6 @@ export const dialogScenes: { name: string; markup: ReactNode }[] = [
         stage={1}
         count={16}
         quota={quota(0)}
-        error="오늘 개념 체크 3번을 모두 썼어요. 지금 풀어 두면 내일 0시부터 제출할 수 있어요."
         onCancel={noop}
       />
     ),
@@ -455,7 +538,11 @@ export const dialogScenes: { name: string; markup: ReactNode }[] = [
     name: "stop2",
     markup: <StopDialog isOpen isInline unanswered={2} onCancel={noop} />,
   },
-  { name: "grading", markup: <GradingDialog isOpen isInline /> },
+  { name: "grading", markup: <GradingDialog isOpen isInline phase="start" /> },
+  {
+    name: "grading-slow",
+    markup: <GradingDialog isOpen isInline phase="slow" />,
+  },
 ];
 
 /** The protected layout around a page: the tab bar after the body (F28). */

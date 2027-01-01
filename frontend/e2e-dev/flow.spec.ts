@@ -201,20 +201,29 @@ test("진단을 이어 풀고 리포트를 확인한 뒤 다른 변형을 받는
   await unitNode(page).click();
   await noHorizontalOverflow(page);
   await unitPanel(page).getByRole("link", { name: "이어서 풀기" }).click();
-  await expect(progress(page)).toHaveText(/ 1번\s*\/\s*\d+$/);
-  for (let i = 0; i < first.answerTypes.length; i++) {
+  // Re-critique F9: all answered, so it opens on the last question (where
+  // 제출하기 is); walk back to check every kept answer.
+  const total = first.answerTypes.length;
+  await expect(progress(page)).toHaveText(
+    new RegExp(` ${total}번\\s*/\\s*${total}$`),
+  );
+  for (let i = total - 1; i >= 0; i--) {
     await noHorizontalOverflow(page);
     if (first.answerTypes[i] === "choice")
       await expect(page.getByRole("radio").first()).toBeChecked();
     else
       await expect(page.getByLabel("풀이와 답")).toHaveValue("풀이와 답이에요");
-    if (i < first.answerTypes.length - 1)
-      await page.getByRole("button", { name: "다음", exact: true }).click();
+    if (i > 0)
+      await page.getByRole("button", { name: "이전", exact: true }).click();
   }
+  for (let i = 1; i < total; i++)
+    await page.getByRole("button", { name: "다음", exact: true }).click();
   const submitted = await submit(page, 1);
   if (submitted.status === "stage2") {
-    // Plan #64 F10: the passed card, then "심화 시작".
-    const passed = page.getByRole("heading", { name: "기본 문제 통과!" });
+    // Plan #64 F10, re-critique F2: the graded card, then "심화 시작".
+    const passed = page.getByRole("heading", {
+      name: "기본 문제 채점이 끝났어요",
+    });
     await expect(passed).toBeInViewport();
     await expect(passed).toBeFocused();
     await page.getByRole("button", { name: "심화 시작" }).click();
@@ -305,5 +314,6 @@ test("진단을 이어 풀고 리포트를 확인한 뒤 다른 변형을 받는
   ).toHaveAttribute("href", `/diagnoses/${runningId}`);
   await running.click();
   await expect(page).toHaveURL(new RegExp(`/diagnoses/${runningId}$`));
-  await expect(progress(page)).toHaveText(/ 1번\s*\/\s*\d+$/);
+  // Every question was answered: it opens on the last one (re-critique F9).
+  await expect(progress(page)).toHaveText(/ (\d+)번\s*\/\s*\1$/);
 });
